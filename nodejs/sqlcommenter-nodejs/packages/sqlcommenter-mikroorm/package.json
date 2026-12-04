@@ -45,7 +45,7 @@
     "@types/node": "^20.19.34",
     "better-sqlite3": "^12.6.2",
     "fastify": "^5.12.8",
-    "tsx": "^4.20.5",
+    "tsx": "^4.23.15",
     "typescript": "^5.9.3"
   },
   "dependencies": {
