@@ -144,9 +144,10 @@ Integrations in this repository, checked against sections 1 and 2 on the draft d
 | .NET: Dapper | absolute | yes | yes | yes |
 | .NET: EF Core | absolute | yes | yes | yes |
 | PHP: Eloquent, Doctrine | absolute | none | yes | yes |
+| Ruby: Rails (Active Record) | absolute | none | yes | yes |
 | Go: database/sql, GORM, pgx | relative to the main module root, else absolute | none | yes | yes |
 | Rust: sqlx | relative to the cargo workspace root | yes | yes | yes |
-| Inherited from Google: Knex, Sequelize, Django, psycopg2, Spring, Laravel (`sqlcommenter-php`), Rails, Go (`go/core`, `go/database/sql`) | not sent | | | no: no `file` |
+| Inherited from Google: Knex, Sequelize, Django, psycopg2, Spring, Laravel (`sqlcommenter-php`), Go (`go/core`, `go/database/sql`) | not sent | | | no: no `file` |
 
 The Go and Rust paths are relative to the module or workspace root, which is the repository root
 only when the two coincide.
