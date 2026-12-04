@@ -18,7 +18,7 @@ describe("A tag value holding a quote", () => {
     };
 
     before(() => {
-        wrapSequelize(fakeSequelize, { client_timezone: true });
+        wrapSequelize(fakeSequelize, { file: false, func_name: false, client_timezone: true });
     });
 
     it("has the quote escaped", async () => {

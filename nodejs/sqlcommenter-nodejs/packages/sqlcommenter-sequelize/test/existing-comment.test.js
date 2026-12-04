@@ -21,7 +21,7 @@ describe("A statement that already holds a comment", () => {
     const run = (sql) => fakeSequelize.dialect.Query.prototype.run(sql);
 
     before(() => {
-        wrapSequelize(fakeSequelize, { db_driver: true });
+        wrapSequelize(fakeSequelize, { file: false, func_name: false, db_driver: true });
     });
 
     it("is tagged when the comment leads, such as an optimizer hint", async () => {

@@ -52,7 +52,7 @@ describe("Comments for Sequelize - Express Middleware", function() {
     const app = express();
 
     before(function() {
-        app.use(wrapSequelizeAsMiddleware(fakeSequelize, {client_timezone:true, db_driver:true, route:true}));
+        app.use(wrapSequelizeAsMiddleware(fakeSequelize, {file: false, func_name: false, client_timezone:true, db_driver:true, route:true}));
         app.get('/test-comment', (req, res) => {
             fakeSequelize.dialect.Query.prototype.run('SELECT * FROM foo')
             .then((sql) => res.json({query: sql}))

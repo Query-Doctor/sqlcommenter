@@ -57,7 +57,7 @@ describe("Comments for Sequelize", () => {
     const fakeSequelize = createFakeSequelize();
 
     before(() => {
-        wrapSequelize(fakeSequelize, { client_timezone: true, db_driver: true });
+        wrapSequelize(fakeSequelize, { file: false, func_name: false, client_timezone: true, db_driver: true });
     });
 
     after(() => {
@@ -128,7 +128,7 @@ describe("Excluding all variables", () => {
     const fakeSequelize = createFakeSequelize();
 
     before(() => {
-        wrapSequelize(fakeSequelize, { non_existent: true });
+        wrapSequelize(fakeSequelize, { file: false, func_name: false, non_existent: true });
     });
 
     after(() => {
@@ -137,7 +137,7 @@ describe("Excluding all variables", () => {
     it("when all variables are excluded, no comment should be generated", (done) => {
         // Allow a re-wrap.
         fakeSequelize.___alreadySQLCommenterWrapped___ = false;
-        wrapSequelize(fakeSequelize, { foo: true });
+        wrapSequelize(fakeSequelize, { file: false, func_name: false, foo: true });
 
         const want = `SELECT * FROM foo`;
         const sql = `SELECT * FROM foo`;
@@ -165,7 +165,7 @@ describe("With OpenTelemetry tracing", () => {
     before(() => {
         contextManager = new AsyncHooksContextManager();
         context.setGlobalContextManager(contextManager.enable());
-        wrapSequelize(fakeSequelize, { traceparent: true, tracestate: true }, { TraceProvider: "OpenTelemetry" });
+        wrapSequelize(fakeSequelize, { file: false, func_name: false, traceparent: true, tracestate: true }, { TraceProvider: "OpenTelemetry" });
     });
 
     after(() => {

@@ -1,16 +1,69 @@
 # sqlcommenter-sequelize
 
-sqlcommenter is a plugin/middleware/wrapper to augment SQL statements from Sequelize.js
-with comments that can be used later to correlate user code with SQL statements.
+Appends a comment to every SQL statement Sequelize sends, naming the line of app code that sent
+it. Tested with Sequelize 6 on Postgres 17.
 
-It supports Node v6 and above to use ES6 features.
+```sql
+SELECT "id", "total" FROM "orders" AS "Order" WHERE "Order"."total" > 0 /*file='%2Fsrv%2Fapp%2Flib%2Forders.js%3A8%3A31',func_name='listOrders',route='%2Forders%2F%3Aid'*/;
+```
+
+| Key | Sent by default | Value |
+| --- | --- | --- |
+| `file` | yes | `path:line:column` of the first stack frame outside `node_modules`, Node itself and this package |
+| `func_name` | yes, when the function has a name | The function, as V8 prints it: `listOrders`, `OrderService.list` |
+| `route` | yes, in a request handled by the middleware | The Express route pattern, such as `/orders/:id` |
+| `db_driver` | no | `sequelize:<version>` |
+| `client_timezone` | no | The `timezone` option Sequelize was created with |
+| `traceparent`, `tracestate` | no | The active OpenTelemetry trace context |
 
 ### Installation
+
 ```shell
 npm install @google-cloud/sqlcommenter-sequelize
 ```
 
 ### Usage
+
 ```javascript
-const ssequelize = require('@google-cloud/sqlcommenter-sequelize');
+const { Sequelize } = require('sequelize');
+const { wrapSequelize } = require('@google-cloud/sqlcommenter-sequelize');
+
+const sequelize = new Sequelize(process.env.DATABASE_URL);
+wrapSequelize(sequelize);
 ```
+
+With Express, use the middleware instead, which also adds `route`:
+
+```javascript
+const { wrapSequelizeAsMiddleware } = require('@google-cloud/sqlcommenter-sequelize');
+
+app.use(wrapSequelizeAsMiddleware(sequelize));
+```
+
+Both take an `include` map as their second argument. When it is given, only the keys it sets to
+`true` are sent, except `file` and `func_name`, which are sent unless it sets them to `false`:
+
+```javascript
+wrapSequelize(sequelize, { db_driver: true, route: true, func_name: false });
+```
+
+A statement that already ends in a `/* */` comment is sent unchanged. The comment goes before a
+trailing `;`, which Sequelize adds to the statements it generates.
+
+### Where the call site comes from
+
+The caller is read from the stack when Sequelize sends the statement. Node keeps async frames
+only through `await`, so:
+
+- a lazy association getter names the line that awaited it (`await order.getCustomer()`); a
+  function that returns the getter's or a query's promise without awaiting it is not on the
+  stack, and the app function that awaited it is named instead. A route handler whose result
+  only a framework awaits names the app code below the framework, or gets no `file` when there
+  is none;
+- a query inside a `sequelize.transaction(async (t) => ...)` callback gets the callback's line
+  and no `func_name`, since the arrow has no name;
+- `START TRANSACTION` and `COMMIT` are named after the line that awaited the transaction.
+
+A path to a file that exists is sent as it is. A path to no file, as the source maps of a
+relocated build can give, is rebuilt from its `src/` onto the project root: the nearest directory
+above the working directory that holds a `tsconfig.json`, else the working directory.
