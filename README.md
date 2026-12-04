@@ -8,8 +8,12 @@ Contains all the various `sqlcommenter-*` implementations.
 
 - [X] [Python](python/sqlcommenter-python/README.md)
   - [X] [django](python/sqlcommenter-python/README.md#django)
+  - [X] [flask](python/sqlcommenter-python/README.md#flask)
+  - [X] [fastapi](python/sqlcommenter-python/README.md#fastapi)
   - [X] [psycopg2](python/sqlcommenter-python/README.md#psycopg2)
+  - [X] [psycopg 3](python/sqlcommenter-python/README.md#psycopg-3)
   - [X] [sqlalchemy](python/sqlcommenter-sqlalchemy/README.md)
+  - [X] [peewee](python/sqlcommenter-peewee/README.md)
 - [X] Java
   - [X] [Hibernate](java/sqlcommenter-hibernate/README.md)
   - [X] [MyBatis](java/sqlcommenter-mybatis/README.md)
