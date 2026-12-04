@@ -65,8 +65,60 @@ function extractSymbol(frame: string): string | undefined {
   return symbol;
 }
 
+// Formatting a stack is the expensive step: under `--enable-source-maps`, Node maps every frame
+// through its source map. The raw call sites V8 captures are unmapped and cheap to read, and one
+// raw stack always formats to the same text, so the caller is resolved once per distinct raw
+// stack and served from this cache after that.
+const CALLER_CACHE_MAX = 5000;
+const callerCache = new Map<string, CallerInfo | undefined>();
+const returnCallSites = (_error: Error, callSites: NodeJS.CallSite[]) => callSites;
+
+/**
+ * Keys the cache by every raw frame above `traceCaller`. That covers every frame the formatted
+ * stack in `traceCaller` holds (it spends one slot on `traceCaller` itself), so two calls with the
+ * same key always select the same frame and format it identically. Stopping at the first frame
+ * outside `node_modules` would not be safe: in a bundled app that frame can be this library's own
+ * code, shared by every caller.
+ */
+function rawStackKey(): string | undefined {
+  const previous = Error.prepareStackTrace;
+  Error.prepareStackTrace = returnCallSites;
+  try {
+    const holder: { stack?: unknown } = {};
+    Error.captureStackTrace(holder, traceCaller);
+    // `stack` is formatted lazily, on first read, so it has to be read before the formatter is restored.
+    const callSites = holder.stack;
+    if (!Array.isArray(callSites)) {
+      return;
+    }
+    return callSites.map(String).join("\n");
+  } finally {
+    Error.prepareStackTrace = previous;
+  }
+}
+
 export function traceCaller(): CallerInfo | undefined {
-  const stack = new Error().stack;
+  const key = rawStackKey();
+  if (key !== undefined && callerCache.has(key)) {
+    return callerCache.get(key);
+  }
+  const caller = callerFromStack(new Error().stack);
+  if (key !== undefined) {
+    if (callerCache.size >= CALLER_CACHE_MAX) {
+      callerCache.clear();
+    }
+    callerCache.set(key, caller);
+  }
+  return caller;
+}
+
+/** @internal Exposed for testing only */
+export function _resetCallerCache() {
+  callerCache.clear();
+}
+
+// `stack` is an Error built in `traceCaller`, so its second line is `traceCaller`'s own frame.
+function callerFromStack(stack: string | undefined): CallerInfo | undefined {
   if (!stack) {
     return;
   }
