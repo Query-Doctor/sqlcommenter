@@ -1,81 +1,13 @@
 # frozen_string_literal: true
 
 # End to end: the comment reaches Postgres and Query Doctor reads the call site from it.
-#
-# Needs a Postgres with pg_stat_statements loaded, named in SQLCOMMENTER_PG as
-# `user:password@host:port/db`; without it these tests are skipped.
 require_relative "test_helper"
-
-if ENV["SQLCOMMENTER_PG"]
-  ENV["RAILS_ENV"] = "test"
-  require_relative "../dummy/config/environment"
-end
+require_relative "recorded_statements"
 
 class PostgresTest < Minitest::Test
+  include RecordedStatements
+
   HERE = File.expand_path(__FILE__)
-  REPORT = File.expand_path("../dummy/app/services/report.rb", __dir__)
-  # Outside test/, so its paths read as app code, not test code, to Query Doctor.
-  DUMMY = File.expand_path("../dummy", __dir__)
-
-  def setup
-    skip "SQLCOMMENTER_PG is not set" unless ENV["SQLCOMMENTER_PG"]
-    self.class.create_schema
-    # pg_stat_statements keeps one text per queryid, and the comment is not part of it.
-    connection.execute("SELECT pg_stat_statements_reset()")
-  end
-
-  def self.create_schema
-    @create_schema ||= ActiveRecord::Base.connection.execute(<<~SQL)
-      DROP TABLE IF EXISTS posts, authors;
-      CREATE TABLE authors (id bigserial PRIMARY KEY, name text);
-      CREATE TABLE posts (id bigserial PRIMARY KEY, title text, author_id bigint REFERENCES authors);
-      INSERT INTO authors (name) VALUES ('a'), ('b');
-      INSERT INTO posts (title, author_id) VALUES ('x', 1), ('y', 2), ('z', 1);
-    SQL
-  end
-
-  def connection
-    ActiveRecord::Base.connection
-  end
-
-  # The one statement pg_stat_statements recorded whose text matches `pattern`.
-  def recorded(pattern)
-    texts = connection.select_values(
-      "SELECT query FROM pg_stat_statements WHERE query ~ #{connection.quote(pattern)} AND query !~ 'pg_stat_statements'",
-    )
-    assert_equal 1, texts.size, texts.inspect
-    File.write(ENV["SQLCOMMENTER_DUMP"], "#{texts.first.tr("\n", " ")}\n", mode: "a") if ENV["SQLCOMMENTER_DUMP"]
-    texts.first
-  end
-
-  # Query Doctor's reading of a trailing SQLCommenter comment (core/src/sql/analyzer.ts).
-  def read_tags(text)
-    trimmed = text.rstrip
-    start = trimmed.rindex("/*")
-    finish = trimmed.rindex("*/")
-    assert start && finish, text
-    assert_includes ["", ";"], trimmed[(finish + 2)..].strip, text
-    trimmed[(start + 2)...finish].strip.split(",").to_h do |pair|
-      key, value = pair.split("=")
-      value = value.delete_prefix("'").delete_suffix("'")
-      [decode(key.strip), decode(value)]
-    end
-  end
-
-  def decode(text)
-    URI.decode_uri_component(text.gsub("\\'", "'"))
-  end
-
-  # Query Doctor's `callerPath`, plus the line it strips off.
-  def call_site(file_tag)
-    first = file_tag.split(";").first.strip
-    match = first.match(/:(\d+)(?::\d+)?\z/)
-    [match.pre_match, match[1].to_i]
-  end
-
-  def line_of(path, text)
-    File.readlines(path).index { |line| line.include?(text) } + 1
-  end
 
   def test_a_plain_query_names_the_test_file
     line = __LINE__ + 1
@@ -162,6 +94,13 @@ class PostgresTest < Minitest::Test
     assert_equal({ "application" => "Dummy", "db_driver" => "activerecord", "team" => "billing" },
                  tags.slice("application", "db_driver", "team"))
     assert_equal [script, line_of(script, "query_log_tags_mode")], call_site(tags["file"])
+    refute tags.key?("route"), "outside a request: #{tags.inspect}"
+
+    # read_tags also refuses a key sent twice, as Rails' `controller` and the package's would be.
+    tags = read_tags(recorded('"posts"\."id" = \$1'))
+    assert_equal({ "action" => "show", "controller" => "posts", "method" => "GET", "route" => "/posts/:id(.:format)", "team" => "billing" },
+                 tags.slice("action", "controller", "method", "route", "team"))
+    assert_equal [REPORT, line_of(REPORT, "Post.find")], call_site(tags["file"])
   end
 
   def test_characters_encoders_disagree_on_decode_back
