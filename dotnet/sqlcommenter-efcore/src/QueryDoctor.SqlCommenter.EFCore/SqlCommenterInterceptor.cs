@@ -76,7 +76,7 @@ public class SqlCommenterInterceptor : DbCommandInterceptor
         if (!_options.Enabled)
             return;
 
-        if (command.CommandText.Contains("/*") || command.CommandText.Contains("*/"))
+        if (EndsWithComment(command.CommandText))
             return;
 
         try
@@ -95,6 +95,17 @@ public class SqlCommenterInterceptor : DbCommandInterceptor
         {
             // Never fail a query due to tagging errors
         }
+    }
+
+    /// <summary>
+    /// Readers take only the last comment, so ours would hide one already at the end. A comment
+    /// elsewhere, such as an optimizer hint or a TagWith line, is not tags and stays.
+    /// </summary>
+    private static bool EndsWithComment(string sql)
+    {
+        var end = sql.TrimEnd();
+        if (end.EndsWith(';')) end = end[..^1].TrimEnd();
+        return end.EndsWith("*/", StringComparison.Ordinal);
     }
 
     /// <summary>Keeps a trailing <c>;</c> last: Postgres records a statement without a comment that follows it.</summary>
