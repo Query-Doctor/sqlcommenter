@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-const {hasComment, appendComment} = require('./util');
+const {hasTrailingComment, appendComment} = require('./util');
 const provider = require('./provider');
 const hook = require('./hooks');
 
@@ -56,7 +56,7 @@ exports.wrapMainKnex = (Knex, include={}, options={}) => {
 
         // If a comment already exists, do not insert a new one.
         // See internal issue #20.
-        if (hasComment(sqlStmt)) // Just proceed with the next function ASAP
+        if (hasTrailingComment(sqlStmt)) // Just proceed with the next function ASAP
             return query.apply(this, [conn, obj]);
 
         const knexVersion = getKnexVersion(Knex);

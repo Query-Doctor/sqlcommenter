@@ -66,3 +66,22 @@ exports.appendComment = (sql, comment) => {
         return `${sql} ${comment}`;
     return `${end.slice(0, -1).trimEnd()} ${comment};`;
 }
+
+/**
+ * Inspects the provided sql statement for a comment at its end, before any
+ * trailing `;`. A comment elsewhere, such as a leading optimizer hint, does not
+ * count: a reader takes only the last comment, so only a trailing one would be
+ * hidden by appending another.
+ *
+ * @param {String} sql The SQL string to inspect
+ * @return {Boolean} true if the statement ends in a comment, false otherwise
+ */
+exports.hasTrailingComment = (sql) => {
+    if (!sql)
+        return false;
+
+    let end = sql.trimEnd();
+    if (end.endsWith(';'))
+        end = end.slice(0, -1).trimEnd();
+    return end.endsWith('*/');
+}

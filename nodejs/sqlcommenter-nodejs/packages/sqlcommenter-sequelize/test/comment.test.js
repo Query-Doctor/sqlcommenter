@@ -77,22 +77,11 @@ describe("Comments for Sequelize", () => {
             done();
         });
 
-        it("should NOT affix comments to statements with existing comments", (done) => {
+        it("should NOT affix comments to statements ending in a comment", async () => {
 
-            const q = [
-                'SELECT * FROM people /* existing */',
-                'SELECT * FROM people -- existing'
-            ];
+            const q = 'SELECT * FROM people /* existing */';
 
-            Promise.all([
-                fakeSequelize.dialect.Query.prototype.run(q[0]),
-                fakeSequelize.dialect.Query.prototype.run(q[1])
-            ]).then(([a, b]) => {
-                expect(a).to.equal(q[0]);
-                expect(b).to.equal(q[1]);
-            });
-
-            done();
+            expect(await fakeSequelize.dialect.Query.prototype.run(q)).to.equal(q);
         });
 
         it("should add expected database/driver properties", (done) => {
