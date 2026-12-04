@@ -8,8 +8,6 @@
     - [Spring](#spring)
         - [In XML Configuration](#in-xml-configuration)
         - [In your Java source code](#in-your-java-source-code)
-    - [Hibernate](#hibernate)
-    - [Spring Hibernate](#spring-hibernate)
 
 ### Introduction
 Provides integrations to correlate user source code from various
@@ -28,7 +26,7 @@ tracestate='rojo%253D00f067aa0ba902b7%2Ccongo%253Dt61rcWkgMzE''*/
 
 #### ORMs
 
-- [X] Hibernate
+- [X] Hibernate: [sqlcommenter-hibernate](../sqlcommenter-hibernate/README.md)
 - [ ] JDBC
 
 #### Frameworks
@@ -107,69 +105,3 @@ or alternatively just for a specific method
     </mvc:interceptor>
 </mvc:interceptors>
 ```
-
-#### Hibernate
-
-##### Hibernate via JPA
-
-If you're using Hibernate via JPA, then you can simply set the `hibernate.session_factory.statement_inspector` configuration property in the `persistence.xml` configuration file:
-
-```xml
-<property name="hibernate.session_factory.statement_inspector" value="com.google.cloud.sqlcommenter.schibernate.SCHibernate" />
-```
-
-##### Hibernate via Spring Application Properties
-If you're using Hibernate via Spring application properties(i.e. you have `application.yml` or `application.properties` in your resources folder)
-- `application.properties`
-
-```properties
-spring.jpa.properties.hibernate.session_factory.statement_inspector=com.google.cloud.sqlcommenter.schibernate.SCHibernate
-```
-
-- `application.yml`
-
-```yml 
-spring:
-  jpa:
-    properties:
-      hibernate:
-        session_factory:
-          statement_inspector: com.google.cloud.sqlcommenter.schibernate.SCHibernate
-```
-
-##### Hibernate via Spring
-
-If you're using Hibernate via Spring, then you might not use a `persistence.xml` configuration file, in which case,
-you can set up the `hibernate.session_factory.statement_inspector` configuration property as follows:
-
-```java
-@Configuration
-@EnableTransactionManagement
-public class JPAConfig {
- 
-    @Bean
-    public LocalContainerEntityManagerFactoryBean entityManagerFactory() {
-        LocalContainerEntityManagerFactoryBean em 
-        = new LocalContainerEntityManagerFactoryBean();
-        em.setDataSource(dataSource());
-        em.setPackagesToScan(new String[] { "you.application.domain.model" });
-
-        em.setJpaVendorAdapter(new HibernateJpaVendorAdapter());
-        em.setJpaProperties(additionalProperties());
-
-        return em;
-    }
-    
-    private Properties additionalProperties() {
-        Properties properties = new Properties();
-        properties.setProperty("hibernate.session_factory.statement_inspector", SCHibernate.class.getName());
-
-        return properties;
-    }
-}
-```
-
-#### Spring Hibernate
-
-1. Please follow the instructions to add the [Spring interceptor](#spring)
-2. Please follow the instructions to add the [Hibernate StatementInspector](#hibernate)

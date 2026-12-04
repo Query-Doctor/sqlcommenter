@@ -22,12 +22,6 @@
 
     <logger name="org.springframework" level="warn"/>
 
-    <logger name="org.hibernate" level="info"/>
-    <logger name="org.hibernate.hql" level="info"/>
-
-    <logger name="org.hibernate.SQL" level="debug"/>
-    <logger name="org.hibernate.type.descriptor.sql" level="trace"/>
-
     <logger name="com.google" level="debug"/>
     <root>
         <appender-ref ref="file"/>
