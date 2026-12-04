@@ -32,6 +32,21 @@ one reads the other.
 
 A statement that already ends in a comment is sent unchanged.
 
+## Request keys
+
+With [query-doctor-sqlcommenter](../sqlcommenter-python/README.md) installed, a statement sent
+inside a Flask request, or a FastAPI request served through its `SQLCommenterMiddleware`, also
+carries the request's `route`, `method`, `controller` (the Flask endpoint or FastAPI route name)
+and `framework`. This package does not depend on it; without it there are no request keys.
+
+```python
+from fastapi import FastAPI
+from google.cloud.sqlcommenter.fastapi import SQLCommenterMiddleware
+
+app = FastAPI()
+app.add_middleware(SQLCommenterMiddleware)
+```
+
 ## Drivers
 
 Tested against Postgres with psycopg2, psycopg 3 and asyncpg. The hook is SQLAlchemy's
