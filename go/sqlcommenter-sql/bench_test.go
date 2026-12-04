@@ -9,6 +9,7 @@ import (
 	sqlcommenter "github.com/query-doctor/sqlcommenter/go/sqlcommenter-sql"
 	"github.com/query-doctor/sqlcommenter/go/sqlcommenter-sql/internal/fakedriver"
 	"github.com/query-doctor/sqlcommenter/go/sqlcommenter-sql/internal/testapp/handlers"
+	"github.com/query-doctor/sqlcommenter/go/sqlcommenter-sql/route"
 )
 
 // BenchmarkExec measures one statement through database/sql against a driver
@@ -30,18 +31,20 @@ func nest(n int, f func() error) error {
 }
 
 func benchmarkExec(b *testing.B, depth int) {
-	ctx := context.Background()
 	cases := []struct {
 		name string
 		open func(c *fakedriver.Connector) *sql.DB
+		ctx  context.Context
 	}{
-		{"untagged", func(c *fakedriver.Connector) *sql.DB { return sql.OpenDB(c) }},
-		{"tagged-cached", func(c *fakedriver.Connector) *sql.DB { return sql.OpenDB(sqlcommenter.WrapConnector(c)) }},
+		{"untagged", func(c *fakedriver.Connector) *sql.DB { return sql.OpenDB(c) }, nil},
+		{"tagged-cached", func(c *fakedriver.Connector) *sql.DB { return sql.OpenDB(sqlcommenter.WrapConnector(c)) }, nil},
+		{"tagged-cached-route", func(c *fakedriver.Connector) *sql.DB { return sql.OpenDB(sqlcommenter.WrapConnector(c)) },
+			route.NewContext(context.Background(), "/users/{id}", "GET")},
 		{"tagged-uncached", func(c *fakedriver.Connector) *sql.DB {
 			w := sqlcommenter.WrapConnector(c)
 			sqlcommenter.DisableCache(w)
 			return sql.OpenDB(w)
-		}},
+		}, nil},
 	}
 	for _, c := range cases {
 		b.Run(c.name, func(b *testing.B) {
@@ -49,6 +52,10 @@ func benchmarkExec(b *testing.B, depth int) {
 			db := c.open(&fakedriver.Connector{Rec: rec})
 			defer db.Close()
 			s := &handlers.Server{DB: db}
+			ctx := c.ctx
+			if ctx == nil {
+				ctx = context.Background()
+			}
 			// Through generated query code, so the walk passes its frame too.
 			show := func() error { return s.ShowUser(ctx, 1) }
 			b.ReportAllocs()

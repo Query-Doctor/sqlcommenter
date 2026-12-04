@@ -12,6 +12,7 @@ import (
 	sqlcommenter "github.com/query-doctor/sqlcommenter/go/sqlcommenter-sql"
 	"github.com/query-doctor/sqlcommenter/go/sqlcommenter-sql/internal/fakedriver"
 	"github.com/query-doctor/sqlcommenter/go/sqlcommenter-sql/internal/testapp/handlers"
+	"github.com/query-doctor/sqlcommenter/go/sqlcommenter-sql/route"
 )
 
 const testFunc = "sqlcommenter-sql_test."
@@ -234,5 +235,52 @@ func TestInlinedCallers(t *testing.T) {
 		got := rec.Take()
 		expectTagged(t, got[0], at(t, "internal/testapp/handlers/users.go", "Touch"), "handlers.(*Server).Touch")
 		expectTagged(t, got[1], at(t, "internal/testapp/handlers/users.go", "countUsers"), "handlers.countUsers")
+	}
+}
+
+func TestRequestKeysComeFromTheContext(t *testing.T) {
+	db, rec := openFake(t, false)
+	req := route.NewContext(context.Background(), "/users/{id}", "GET")
+	tx, err := db.BeginTx(req, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	db.ExecContext(req, "SELECT 1")
+	db.QueryRowContext(req, "SELECT 2").Scan()
+	tx.QueryContext(req, "SELECT 3")
+	db.ExecContext(context.Background(), "SELECT 4")
+	// A prepared statement can outlive the request and run for another route.
+	db.PrepareContext(req, "SELECT 5")
+	got := rec.Take()
+	if len(got) != 5 {
+		t.Fatalf("recorded %q, want five statements", got)
+	}
+	for i, q := range got {
+		tg := tags(t, q)
+		want := [2]string{"/users/{id}", "GET"}
+		if i >= 3 {
+			want = [2]string{}
+		}
+		if g := [2]string{tg["route"], tg["method"]}; g != want {
+			t.Errorf("%q: route and method %q, want %q", q, g, want)
+		}
+		if tg["func_name"] != testFunc+"TestRequestKeysComeFromTheContext" {
+			t.Errorf("%q: func_name %q", q, tg["func_name"])
+		}
+	}
+	if !strings.HasSuffix(got[0], `,method='GET',route='%2Fusers%2F%7Bid%7D'*/`) {
+		t.Errorf("keys not sorted after func_name: %q", got[0])
+	}
+
+	// A driver with no Execer or Queryer: database/sql prepares every
+	// statement, so none carries the request.
+	legacy, lrec := openFake(t, true)
+	legacy.ExecContext(req, "SELECT 1")
+	legacy.QueryRowContext(req, "SELECT 2").Scan()
+	for _, q := range lrec.Take() {
+		if tg := tags(t, q); tg["route"] != "" || tg["method"] != "" {
+			t.Errorf("%q: want no route or method from a prepared statement", q)
+		}
 	}
 }

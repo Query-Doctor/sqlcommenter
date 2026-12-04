@@ -103,24 +103,24 @@ func WrapTx(t pgx.Tx, opts ...Option) pgx.Tx {
 func (db *DB) Unwrap() Querier { return db.q }
 
 func (db *DB) Exec(ctx context.Context, sql string, arguments ...any) (pgconn.CommandTag, error) {
-	sql, arguments = tagCall(sql, arguments, db.r.Comment(1))
+	sql, arguments = tagCall(sql, arguments, db.r.RequestComment(ctx, 1))
 	return db.q.Exec(ctx, sql, arguments...)
 }
 
 func (db *DB) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
-	sql, args = tagCall(sql, args, db.r.Comment(1))
+	sql, args = tagCall(sql, args, db.r.RequestComment(ctx, 1))
 	return db.q.Query(ctx, sql, args...)
 }
 
 func (db *DB) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
-	sql, args = tagCall(sql, args, db.r.Comment(1))
+	sql, args = tagCall(sql, args, db.r.RequestComment(ctx, 1))
 	return db.q.QueryRow(ctx, sql, args...)
 }
 
 // SendBatch tags each queued statement with the function that called
 // SendBatch.
 func (db *DB) SendBatch(ctx context.Context, b *pgx.Batch) pgx.BatchResults {
-	tagBatch(b, db.r.Comment(1))
+	tagBatch(b, db.r.RequestComment(ctx, 1))
 	return db.q.SendBatch(ctx, b)
 }
 
@@ -157,7 +157,9 @@ func (db *DB) BeginTx(ctx context.Context, opts pgx.TxOptions) (pgx.Tx, error) {
 }
 
 // Prepare prepares sql tagged with the function that called Prepare. The
-// wrapped Querier must have Prepare, as a conn or a transaction does.
+// wrapped Querier must have Prepare, as a conn or a transaction does. The
+// request's route and method are left out: the statement can outlive the
+// request and run for another route.
 func (db *DB) Prepare(ctx context.Context, name, sql string) (*pgconn.StatementDescription, error) {
 	p, ok := db.q.(interface {
 		Prepare(context.Context, string, string) (*pgconn.StatementDescription, error)
@@ -185,22 +187,22 @@ func (t *tx) Begin(ctx context.Context) (pgx.Tx, error) {
 }
 
 func (t *tx) Exec(ctx context.Context, sql string, arguments ...any) (pgconn.CommandTag, error) {
-	sql, arguments = tagCall(sql, arguments, t.r.Comment(1))
+	sql, arguments = tagCall(sql, arguments, t.r.RequestComment(ctx, 1))
 	return t.Tx.Exec(ctx, sql, arguments...)
 }
 
 func (t *tx) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
-	sql, args = tagCall(sql, args, t.r.Comment(1))
+	sql, args = tagCall(sql, args, t.r.RequestComment(ctx, 1))
 	return t.Tx.Query(ctx, sql, args...)
 }
 
 func (t *tx) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
-	sql, args = tagCall(sql, args, t.r.Comment(1))
+	sql, args = tagCall(sql, args, t.r.RequestComment(ctx, 1))
 	return t.Tx.QueryRow(ctx, sql, args...)
 }
 
 func (t *tx) SendBatch(ctx context.Context, b *pgx.Batch) pgx.BatchResults {
-	tagBatch(b, t.r.Comment(1))
+	tagBatch(b, t.r.RequestComment(ctx, 1))
 	return t.Tx.SendBatch(ctx, b)
 }
 
