@@ -34,10 +34,7 @@ def get_fastapi_info():
     Get available info from the current FastAPI request, if we're in a
     FastAPI request-response cycle. Else, return an empty dict.
     """
-    info = {}
-    if fastapi and context:
-        info = context.get()
-    return info
+    return context.get()
 
 
 class SQLCommenterMiddleware:
@@ -80,6 +77,9 @@ def _get_fastapi_info(fastapi_app: FastAPI, scope) -> dict:
         "framework": 'fastapi:%s' % fastapi.__version__,
         "app_name": fastapi_app.title,
     }
+    # A websocket scope has no method.
+    if scope.get("method"):
+        info["method"] = scope["method"]
 
     route = _get_fastapi_route(fastapi_app, scope)
     if route:

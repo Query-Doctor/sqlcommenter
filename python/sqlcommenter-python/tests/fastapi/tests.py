@@ -36,6 +36,7 @@ def test_get_fastapi_info_in_request_context(client):
         'controller': 'fastapi_info',
         'framework': 'fastapi:%s' % fastapi.__version__,
         'route': '/fastapi-info',
+        'method': 'GET',
     }
     resp = client.get('/fastapi-info')
     assert json.loads(resp.content.decode('utf-8')) == expected
@@ -45,6 +46,7 @@ def test_get_fastapi_info_in_404_error_context(client):
     expected = {
         'app_name': 'SQLCommenter',
         'framework': 'fastapi:%s' % fastapi.__version__,
+        'method': 'GET',
     }
     resp = client.get('/doesnt-exist')
     assert json.loads(resp.content.decode('utf-8')) == expected

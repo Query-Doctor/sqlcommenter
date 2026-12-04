@@ -2,12 +2,13 @@
 
 from google.cloud.sqlcommenter import comment_sql
 from google.cloud.sqlcommenter._caller import find_caller
+from google.cloud.sqlcommenter.fastapi import get_fastapi_info
 from google.cloud.sqlcommenter.flask import get_flask_info
 from google.cloud.sqlcommenter.opentelemetry import get_opentelemetry_values
 
 
 def get_framework_info():
-    return get_flask_info()
+    return get_flask_info() or get_fastapi_info()
 
 
 class CursorTagger:
@@ -21,8 +22,8 @@ class CursorTagger:
     def tag(self, sql, double_percent):
         data = dict(self.driver_info)
         # Because psycopg is a plain database connectivity module,
-        # folks using it in a web framework such as flask will
-        # use it in unison with flask but initialize the parts disjointly,
+        # folks using it in a web framework such as Flask or FastAPI will
+        # use it in unison with that framework but initialize the parts disjointly,
         # unlike Django which uses ORMs directly as part of the framework.
         data.update(get_framework_info())
         # Filter down to just the requested attributes.
