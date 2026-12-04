@@ -1,4 +1,4 @@
-import { alreadyHasComment, serializeTags } from "./sqlcommenter.js";
+import { alreadyHasTrailingComment, serializeTags } from "./sqlcommenter.js";
 import { als } from "./als.js";
 import { pushW3CTraceContext } from "./tracing.js";
 import { resolveFilePath } from "./path.js";
@@ -403,7 +403,7 @@ function patchSession(session: DriverSession) {
       }
       if (args[0]) {
         const query = args[0];
-        if (!alreadyHasComment(query.sql)) {
+        if (!alreadyHasTrailingComment(query.sql)) {
           if (requestContext) {
             for (const key in requestContext) {
               tags.push([key, String(requestContext[key])]);
