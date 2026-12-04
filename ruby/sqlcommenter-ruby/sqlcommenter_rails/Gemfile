@@ -1,17 +1,14 @@
 # frozen_string_literal: true
 
-source 'https://rubygems.org'
-
-gem 'rails', '~> 6.0.0.rc1'
-# https://github.com/rails/rails/blob/v6.0.0.rc1/activerecord/lib/active_record/connection_adapters/sqlite3_adapter.rb#L12
-gem 'sqlite3', '~> 1.3', '>= 1.3.6'
+source "https://rubygems.org"
 
 gemspec
 
-eval_gemfile File.expand_path('shared.gemfile', __dir__)
+# CI picks the Rails series; locally the newest one.
+rails_version = ENV.fetch("RAILS_VERSION", "8.1")
+gem "activerecord", "~> #{rails_version}.0"
+gem "railties", "~> #{rails_version}.0"
 
-group :debug do
-  gem 'byebug'
-end
-
-eval_gemfile File.expand_path('rubocop.gemfile', __dir__)
+gem "pg"
+gem "rake"
+# No minitest line: Active Support bounds it per Rails release (7.2.4 needs < 6).

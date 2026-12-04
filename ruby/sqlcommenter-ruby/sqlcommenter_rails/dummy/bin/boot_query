@@ -1,0 +1,6 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Stands in for bin/rails: an entry script whose own frame is the only one outside a gem.
+require_relative "../config/environment"
+ActiveRecord::Base.connection.select_value("SELECT 1 AS boot_query")
