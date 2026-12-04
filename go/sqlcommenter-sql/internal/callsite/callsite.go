@@ -18,8 +18,20 @@ import (
 
 // defaultSkipPrefixes are packages that sit between application code and the
 // database often enough to skip without configuration: GORM and its drivers
-// live under gorm.io.
-var defaultSkipPrefixes = []string{"runtime", "gorm.io"}
+// (gorm.io), ent (entgo.io) and the migration library it runs (ariga.io/atlas),
+// bun and its dialects, and sqlx.
+var defaultSkipPrefixes = []string{
+	"runtime",
+	"gorm.io",
+	"entgo.io",
+	"ariga.io/atlas",
+	"github.com/uptrace/bun",
+	"github.com/jmoiron/sqlx",
+}
+
+// entModule is the module whose presence in the build turns on skipping the
+// code ent generates into the application's own module.
+const entModule = "entgo.io/ent"
 
 // maxDepth bounds the stack walk. database/sql alone puts about ten frames
 // between the driver and the application.
@@ -54,6 +66,7 @@ type Resolver struct {
 	modRoot        string
 	cwd            string
 	driverOnly     string
+	usesEnt        bool // entModule is in the build
 	noCache        bool // benchmark only
 	// sites caches, per program counter, either "every frame at this PC is
 	// skipped" or the comment for the first application frame at this PC. A
@@ -82,6 +95,11 @@ func New(c Config) *Resolver {
 	}
 	if bi, ok := debug.ReadBuildInfo(); ok {
 		r.mainPath = bi.Main.Path
+		for _, d := range bi.Deps {
+			if d.Path == entModule {
+				r.usesEnt = true
+			}
+		}
 	}
 	if wd, err := os.Getwd(); err == nil {
 		r.cwd = filepath.ToSlash(wd)
@@ -216,7 +234,7 @@ func (r *Resolver) SkipFrame(f runtime.Frame) bool {
 		return true
 	}
 	pkg := packagePath(f.Function)
-	if r.skipExact[pkg] {
+	if r.skipExact[pkg] || r.entGenerated(pkg) {
 		return true
 	}
 	for _, p := range r.skipPrefixes {
@@ -241,6 +259,28 @@ func (r *Resolver) generatedFile(f runtime.Frame) bool {
 		}
 	}
 	return false
+}
+
+// entGenerated reports whether pkg holds code ent generates, in a program
+// built with ent. ent writes it into the application's module, by default as
+// a package named ent with one package per entity and a few more (migrate,
+// hook, privacy) directly below it; the hand-written schema package sits
+// there too. So the rule is: a package named ent, or one directly below a
+// package named ent, other than schema. Only the path below the main module
+// root counts, so a module itself named .../ent keeps its packages. Matching
+// the import path, rather than the "Code generated" header of the source,
+// works in a deployed binary that has no sources, and gives the same tag
+// whatever the build flags.
+func (r *Resolver) entGenerated(pkg string) bool {
+	if !r.usesEnt {
+		return false
+	}
+	if sub, ok := moduleSubdir(pkg, r.mainPath); ok {
+		pkg = sub
+	}
+	elems := strings.Split(pkg, "/")
+	last := len(elems) - 1
+	return elems[last] == "ent" || last > 0 && elems[last-1] == "ent" && elems[last] != "schema"
 }
 
 // standardLibrary reports whether pkg belongs to the standard library: its
