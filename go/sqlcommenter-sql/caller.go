@@ -15,6 +15,11 @@ import (
 // dbDriver is the fixed db_driver tag value naming this integration.
 const dbDriver = "database/sql"
 
+// defaultSkipPrefixes are packages that sit between application code and
+// database/sql often enough to skip without configuration: GORM and its
+// drivers live under gorm.io.
+var defaultSkipPrefixes = []string{"runtime", "gorm.io"}
+
 // maxDepth bounds the stack walk. database/sql alone puts about ten frames
 // between the driver and the application.
 const maxDepth = 64
@@ -45,7 +50,7 @@ type site struct {
 func newResolver(skipPackages []string, skipPrefixes []string) *resolver {
 	r := &resolver{
 		skipExact:    map[string]bool{selfPackage: true, "database/sql": true},
-		skipPrefixes: append([]string{"runtime"}, skipPrefixes...),
+		skipPrefixes: append(append([]string(nil), defaultSkipPrefixes...), skipPrefixes...),
 		driverOnly:   serializeTags([][2]string{{"db_driver", dbDriver}}),
 	}
 	for _, p := range skipPackages {

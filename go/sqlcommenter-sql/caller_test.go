@@ -91,6 +91,11 @@ func TestSkipFrame(t *testing.T) {
 		{selfPackage + "_test.TestX", "/x/x_test.go", false},
 		{"main.main", "/x/main.go", false},
 		{"github.com/acme/shop/handlers.Get", "/x/users.go", false},
+		// GORM and its drivers are skipped by default.
+		{"gorm.io/gorm.(*DB).First", "/go/pkg/mod/gorm.io/gorm@v1.31.2/finisher_api.go", true},
+		{"gorm.io/gorm/callbacks.Query", "/go/pkg/mod/gorm.io/gorm@v1.31.2/callbacks/query.go", true},
+		{"gorm.io/driver/postgres.Dialector.Initialize", "/go/pkg/mod/gorm.io/driver/postgres@v1.6.3/postgres.go", true},
+		{"gorm.io2/x.F", "/x/f.go", false},
 		// The standard library is never the caller.
 		{"testing.tRunner", "/go/src/testing/testing.go", true},
 		{"net/http.HandlerFunc.ServeHTTP", "/go/src/net/http/server.go", true},
