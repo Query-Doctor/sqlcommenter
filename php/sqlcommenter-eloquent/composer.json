@@ -1,0 +1,34 @@
+{
+  "name": "query-doctor/sqlcommenter-eloquent",
+  "description": "Tag every statement Laravel's database layer sends with the file and line that issued it, as SQLCommenter comments.",
+  "type": "library",
+  "license": "Apache-2.0",
+  "require": {
+    "php": "^8.2",
+    "illuminate/database": "^12.0 || ^13.0",
+    "illuminate/support": "^12.0 || ^13.0"
+  },
+  "require-dev": {
+    "phpunit/phpunit": "^11.5"
+  },
+  "autoload": {
+    "psr-4": {
+      "QueryDoctor\\SqlCommenter\\Eloquent\\": "src/"
+    }
+  },
+  "autoload-dev": {
+    "psr-4": {
+      "QueryDoctor\\SqlCommenter\\Eloquent\\Tests\\": "tests/"
+    }
+  },
+  "extra": {
+    "laravel": {
+      "providers": [
+        "QueryDoctor\\SqlCommenter\\Eloquent\\SqlCommenterServiceProvider"
+      ]
+    }
+  },
+  "config": {
+    "sort-packages": true
+  }
+}

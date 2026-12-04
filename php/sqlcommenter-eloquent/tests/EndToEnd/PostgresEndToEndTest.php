@@ -1,0 +1,189 @@
+<?php
+
+namespace QueryDoctor\SqlCommenter\Eloquent\Tests\EndToEnd;
+
+use Illuminate\Database\Capsule\Manager as Capsule;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use PHPUnit\Framework\TestCase;
+use QueryDoctor\SqlCommenter\Eloquent\Comments;
+use QueryDoctor\SqlCommenter\Eloquent\SqlCommenter;
+
+/**
+ * End to end: the comment reaches Postgres and Query Doctor reads the call site from it.
+ *
+ * Needs a Postgres with pg_stat_statements loaded. Set SQLCOMMENTER_PG to
+ * `user:password@host:port/db`; without it these tests are skipped.
+ */
+final class PostgresEndToEndTest extends TestCase
+{
+    private static ?Capsule $capsule = null;
+
+    public static function setUpBeforeClass(): void
+    {
+        $target = getenv('SQLCOMMENTER_PG');
+        if (!$target) {
+            return;
+        }
+        $url = parse_url('pgsql://' . $target);
+        SqlCommenter::register();
+        self::$capsule = new Capsule();
+        self::$capsule->addConnection([
+            'driver' => 'pgsql',
+            'host' => $url['host'],
+            'port' => $url['port'] ?? 5432,
+            'database' => ltrim($url['path'], '/'),
+            'username' => urldecode($url['user']),
+            'password' => urldecode($url['pass'] ?? ''),
+        ]);
+        self::$capsule->setAsGlobal();
+        self::$capsule->bootEloquent();
+        $db = self::$capsule->getConnection();
+        $db->statement('DROP TABLE IF EXISTS sqlc_purchase, sqlc_customer');
+        $db->statement('CREATE TABLE sqlc_customer (id int PRIMARY KEY, name text NOT NULL)');
+        $db->statement('CREATE TABLE sqlc_purchase (id int PRIMARY KEY, customer_id int NOT NULL REFERENCES sqlc_customer)');
+        $db->table('sqlc_customer')->insert(['id' => 1, 'name' => 'a']);
+        $db->table('sqlc_purchase')->insert(['id' => 1, 'customer_id' => 1]);
+    }
+
+    protected function setUp(): void
+    {
+        if (self::$capsule === null) {
+            $this->markTestSkipped('SQLCOMMENTER_PG is not set');
+        }
+        // pg_stat_statements keeps one text per queryid, and comments don't change the
+        // queryid, so without a reset an earlier test's text could stand in for this one's.
+        self::$capsule->getConnection()->select('SELECT pg_stat_statements_reset()');
+    }
+
+    /** Query Doctor's reading of a trailing SQLCommenter comment (core/src/sql/analyzer.ts). */
+    private static function readTags(string $queryText): array
+    {
+        $end = rtrim(rtrim(rtrim($queryText), ';'));
+        self::assertStringEndsWith('*/', $end, $queryText);
+        $body = trim(substr($end, strrpos($end, '/*') + 2, -2));
+        $tags = [];
+        foreach (explode(',', $body) as $pair) {
+            [$key, $value] = explode('=', $pair);
+            $tags[rawurldecode(str_replace("\\'", "'", $key))] =
+                rawurldecode(str_replace("\\'", "'", trim($value, "'")));
+        }
+        return $tags;
+    }
+
+    /** Query Doctor's `callerPath`, plus the line it strips off. */
+    private static function callSite(string $fileTag): array
+    {
+        $first = trim(explode(';', $fileTag)[0]);
+        preg_match('/:(\d+)(?::\d+)?$/', $first, $match, PREG_OFFSET_CAPTURE);
+        return [substr($first, 0, $match[0][1]), (int) $match[1][0]];
+    }
+
+    private static function recorded(string $like): string
+    {
+        $rows = self::$capsule->getConnection()->select(
+            "SELECT query FROM pg_stat_statements WHERE query LIKE ? AND query NOT LIKE '%pg_stat_statements%'",
+            ['%' . $like . '%'],
+        );
+        self::assertCount(1, $rows, json_encode($rows));
+        return $rows[0]->query;
+    }
+
+    public function testAQueryBuilderQueryTagsItsCallSite(): void
+    {
+        $line = __LINE__ + 1;
+        Capsule::table('sqlc_customer')->where('name', 'a')->get();
+
+        $tags = self::readTags(self::recorded('from "sqlc_customer" where "name"'));
+        $this->assertSame([__FILE__, $line], self::callSite($tags['file']));
+        $this->assertSame('PostgresEndToEndTest.testAQueryBuilderQueryTagsItsCallSite', $tags['func_name']);
+        $this->assertSame('eloquent', $tags['db_driver']);
+    }
+
+    public function testAModelQueryTagsItsCallSite(): void
+    {
+        $line = __LINE__ + 1;
+        Customer::query()->where('id', '>', 0)->orderBy('id')->first();
+
+        $tags = self::readTags(self::recorded('order by "id"'));
+        $this->assertSame([__FILE__, $line], self::callSite($tags['file']));
+    }
+
+    public function testALazyLoadTagsTheLineThatTouchedTheRelation(): void
+    {
+        $purchase = Purchase::query()->findOrFail(1);
+        $line = __LINE__ + 1;
+        $this->assertSame('a', $purchase->customer->name);
+
+        $text = self::recorded('from "sqlc_customer" where "sqlc_customer"."id"');
+        fwrite(STDERR, "\nlazy load stored: {$text}\n");
+        $this->assertSame([__FILE__, $line], self::callSite(self::readTags($text)['file']));
+    }
+
+    public function testARawSelectWithABindingTagsItsCallSite(): void
+    {
+        $line = __LINE__ + 1;
+        $rows = Capsule::select('SELECT ? AS m_raw_select', [7]);
+
+        // An untyped parameter reaches Postgres as text.
+        $this->assertSame('7', $rows[0]->m_raw_select);
+        $this->assertSame([__FILE__, $line], self::callSite(self::readTags(self::recorded('m_raw_select'))['file']));
+    }
+
+    public function testATrailingSemicolonStaysLast(): void
+    {
+        Capsule::select('SELECT 1 AS m_semicolon;');
+
+        $text = self::recorded('m_semicolon');
+        $this->assertStringContainsString('m_semicolon/*', $text);
+        $this->assertArrayHasKey('file', self::readTags($text));
+    }
+
+    public function testAStatementThatAlreadyEndsInACommentIsSentUnchanged(): void
+    {
+        Capsule::select("SELECT 1 AS m_own_comment /*mine='1'*/");
+
+        $this->assertSame(['mine' => '1'], self::readTags(self::recorded('m_own_comment')));
+    }
+
+    public function testTheQueryLogKeepsTheStatementAsWritten(): void
+    {
+        $connection = Capsule::connection();
+        $connection->flushQueryLog();
+        $connection->enableQueryLog();
+        try {
+            Capsule::select('SELECT 1 AS m_query_log');
+        } finally {
+            $connection->disableQueryLog();
+        }
+
+        $this->assertSame('SELECT 1 AS m_query_log', $connection->getQueryLog()[0]['query']);
+        $this->assertArrayHasKey('file', self::readTags(self::recorded('m_query_log')));
+    }
+
+    public function testAQuoteInTheCommentDoesNotUpsetPdoPlaceholders(): void
+    {
+        $comment = Comments::serialize(['file' => "/srv/it's/a b?.php:1"]);
+        $statement = Capsule::connection()->getPdo()->prepare("SELECT ? AS v, ? AS w {$comment}");
+        $statement->execute([5, 6]);
+
+        $this->assertSame(['v' => '5', 'w' => '6'], $statement->fetch(\PDO::FETCH_ASSOC));
+    }
+}
+
+final class Customer extends Model
+{
+    protected $table = 'sqlc_customer';
+    public $timestamps = false;
+}
+
+final class Purchase extends Model
+{
+    protected $table = 'sqlc_purchase';
+    public $timestamps = false;
+
+    public function customer(): BelongsTo
+    {
+        return $this->belongsTo(Customer::class);
+    }
+}
