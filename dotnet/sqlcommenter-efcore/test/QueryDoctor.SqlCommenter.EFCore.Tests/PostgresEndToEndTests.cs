@@ -1,0 +1,168 @@
+using System.Runtime.CompilerServices;
+using System.Text.RegularExpressions;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using Shop;
+using Xunit.Abstractions;
+
+namespace QueryDoctor.SqlCommenter.EFCore.Tests;
+
+/// <summary>Runs only when SQLCOMMENTER_PG names a Postgres with pg_stat_statements loaded.</summary>
+public sealed class PostgresFactAttribute : FactAttribute
+{
+    public PostgresFactAttribute()
+    {
+        if (PostgresEndToEndTests.Target is null) Skip = "SQLCOMMENTER_PG is not set";
+    }
+}
+
+/// <summary>
+/// End to end: the comment reaches Postgres and Query Doctor reads the call site from it.
+///
+/// Needs a Postgres with pg_stat_statements loaded. Set SQLCOMMENTER_PG to
+/// <c>user:password@host:port/db</c>; without it these tests are skipped.
+/// </summary>
+public sealed class PostgresEndToEndTests : IDisposable
+{
+    internal static readonly string? Target = Environment.GetEnvironmentVariable("SQLCOMMENTER_PG");
+    private static readonly Lazy<string> ConnectionString = new(CreateSchema);
+
+    private readonly ITestOutputHelper _output;
+    private readonly ShopContext _db;
+
+    public PostgresEndToEndTests(ITestOutputHelper output)
+    {
+        _output = output;
+        if (Target is null)
+        {
+            _db = null!;
+            return;
+        }
+        _db = Context(ConnectionString.Value);
+        Execute("DELETE FROM sqlc_ef_customer WHERE id > 2");
+        // pg_stat_statements keeps one text per queryid, and comments don't change the queryid,
+        // so without a reset an earlier test's text could stand in for this one's.
+        Execute("SELECT pg_stat_statements_reset()");
+    }
+
+    public void Dispose() => _db?.Dispose();
+
+    private static ShopContext Context(string connectionString)
+    {
+        var options = new DbContextOptionsBuilder<ShopContext>().UseNpgsql(connectionString);
+        options.AddSqlCommenter();
+        return new ShopContext(options.Options);
+    }
+
+    private static string CreateSchema()
+    {
+        var url = new Uri("postgresql://" + Target);
+        var userInfo = url.UserInfo.Split(':', 2);
+        var connectionString = new NpgsqlConnectionStringBuilder
+        {
+            Host = url.Host,
+            Port = url.Port > 0 ? url.Port : 5432,
+            Database = url.AbsolutePath.TrimStart('/'),
+            Username = Uri.UnescapeDataString(userInfo[0]),
+            Password = userInfo.Length > 1 ? Uri.UnescapeDataString(userInfo[1]) : null,
+        }.ConnectionString;
+        Execute(connectionString, """
+            DROP TABLE IF EXISTS sqlc_ef_customer;
+            CREATE TABLE sqlc_ef_customer (id serial PRIMARY KEY, name text NOT NULL);
+            INSERT INTO sqlc_ef_customer (name) VALUES ('a'), ('b');
+            """);
+        return connectionString;
+    }
+
+    [PostgresFact]
+    public async Task AnAsyncLinqQueryTagsItsCallSite()
+    {
+        var line = Line() + 1;
+        var names = await _db.Customers.Where(c => c.Id == 1).Select(c => c.Name).ToListAsync();
+
+        Assert.Equal(["a"], names);
+        var text = Recorded("sqlc_ef_customer");
+        _output.WriteLine("async LINQ query stored: " + text);
+        var tags = ReadTags(text);
+        Assert.Equal((ThisFile(), line), CallSite(tags["file"]));
+        Assert.Matches(@":\d+:\d+$", tags["file"]);
+        Assert.Equal("efcore", tags["db_driver"]);
+    }
+
+    [PostgresFact]
+    public void ASyncLinqQueryTagsItsCallSite()
+    {
+        var line = Line() + 1;
+        var names = _db.Customers.OrderBy(c => c.Id).Select(c => c.Name).ToList();
+
+        Assert.Equal(["a", "b"], names);
+        var tags = ReadTags(Recorded("sqlc_ef_customer"));
+        Assert.Equal((ThisFile(), line), CallSite(tags["file"]));
+    }
+
+    [PostgresFact]
+    public async Task AppCodeInAnotherAssemblyIsTheCallSite()
+    {
+        var (names, line) = await CustomerQueries.NamesAsync(_db);
+
+        Assert.Equal(["a", "b"], names);
+        var tags = ReadTags(Recorded("sqlc_ef_customer"));
+        var (path, recordedLine) = CallSite(tags["file"]);
+        Assert.EndsWith("/example/Shop/CustomerQueries.cs", path);
+        Assert.Equal(line, recordedLine);
+        _output.WriteLine("app file tag: " + tags["file"]);
+    }
+
+    private static void Execute(string sql) => Execute(ConnectionString.Value, sql);
+
+    private static void Execute(string connectionString, string sql)
+    {
+        using var connection = new NpgsqlConnection(connectionString);
+        connection.Open();
+        using var command = new NpgsqlCommand(sql, connection);
+        command.ExecuteNonQuery();
+    }
+
+    private static string Recorded(string like)
+    {
+        using var connection = new NpgsqlConnection(ConnectionString.Value);
+        connection.Open();
+        using var command = new NpgsqlCommand(
+            "SELECT query FROM pg_stat_statements WHERE query LIKE @like AND query NOT LIKE '%pg_stat_statements%'",
+            connection);
+        command.Parameters.AddWithValue("like", "%" + like + "%");
+        var rows = new List<string>();
+        using (var reader = command.ExecuteReader())
+        {
+            while (reader.Read()) rows.Add(reader.GetString(0));
+        }
+        Assert.True(rows.Count == 1, string.Join("\n", rows));
+        return rows[0];
+    }
+
+    /// <summary>Query Doctor's reading of a trailing SQLCommenter comment (SPEC.md, section 3).</summary>
+    private static Dictionary<string, string> ReadTags(string queryText)
+    {
+        var end = queryText.TrimEnd().TrimEnd(';').TrimEnd();
+        Assert.EndsWith("*/", end);
+        var body = end[(end.LastIndexOf("/*", StringComparison.Ordinal) + 2)..^2].Trim();
+        return body.Split(',')
+            .Select(pair => pair.Split('=', 2))
+            .ToDictionary(pair => Decode(pair[0]), pair => Decode(pair[1].Trim('\'')));
+
+        static string Decode(string text) => Uri.UnescapeDataString(text.Replace("\\'", "'"));
+    }
+
+    /// <summary>Query Doctor's <c>callerPath</c>, plus the line it strips off.</summary>
+    private static (string Path, int Line) CallSite(string fileTag)
+    {
+        var first = fileTag.Split(';')[0].Trim();
+        var match = Regex.Match(first, @":(\d+)(?::\d+)?$");
+        Assert.True(match.Success, fileTag);
+        return (first[..match.Index], int.Parse(match.Groups[1].Value));
+    }
+
+    private static int Line([CallerLineNumber] int line = 0) => line;
+
+    private static string ThisFile([CallerFilePath] string file = "") => file;
+}

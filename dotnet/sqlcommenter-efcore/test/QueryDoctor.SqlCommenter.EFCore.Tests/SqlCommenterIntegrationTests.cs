@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Runtime.CompilerServices;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -52,6 +53,30 @@ public class SqlCommenterIntegrationTests : IDisposable
         Assert.Contains("action='List'", sql);
         Assert.Contains("controller='Items'", sql);
     }
+
+    [Fact]
+    public void StackInspection_TagsTheLineThatRanTheQuery()
+    {
+        var (context, captor) = CreateContext(o => o.EnableStackInspection = true);
+        var line = Line() + 1;
+        context.Items.ToList();
+        var sql = captor.CapturedCommands.First(c => c.Contains("Items"));
+        Assert.Contains($"file='{Uri.EscapeDataString(ThisFile())}%3A{line}%3A", sql);
+    }
+
+    [Fact]
+    public async Task StackInspection_TagsTheLineThatRanAnAsyncQuery()
+    {
+        var (context, captor) = CreateContext(o => o.EnableStackInspection = true);
+        var line = Line() + 1;
+        await context.Items.ToListAsync();
+        var sql = captor.CapturedCommands.First(c => c.Contains("Items"));
+        Assert.Contains($"file='{Uri.EscapeDataString(ThisFile())}%3A{line}%3A", sql);
+    }
+
+    private static int Line([CallerLineNumber] int line = 0) => line;
+
+    private static string ThisFile([CallerFilePath] string file = "") => file;
 
     [Fact]
     public async Task Disabled_DoesNotAppendToRealQuery()
