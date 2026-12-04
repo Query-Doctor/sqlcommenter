@@ -13,7 +13,7 @@ public sealed class QueryTagInfo
     /// <summary>Line number in the source file.</summary>
     public int LineNumber { get; init; }
 
-    /// <summary>Column number in the source file. Defaults to 1 if not available.</summary>
+    /// <summary>Column number in the source file, or 0 when unknown, in which case none is sent.</summary>
     public int ColumnNumber { get; init; }
 
     /// <summary>Name of the method that initiated the query.</summary>
@@ -54,10 +54,12 @@ public sealed class QueryTagInfo
         {
             // Never shortened: a path cut at src/ can name two files, and cannot be opened.
             var normalizedPath = FilePath.Replace('\\', '/');
-            var column = ColumnNumber > 0 ? ColumnNumber : 1;
-            var location = LineNumber > 0
-                ? $"{normalizedPath}:{LineNumber}:{column}"
-                : normalizedPath;
+            var location = normalizedPath;
+            if (LineNumber > 0)
+            {
+                location += $":{LineNumber}";
+                if (ColumnNumber > 0) location += $":{ColumnNumber}";
+            }
             pairs["file"] = location;
         }
 

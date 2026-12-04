@@ -93,11 +93,11 @@ public class QueryTagInfoTests
     }
 
     [Fact]
-    public void ToSqlComment_DefaultColumnIsOne()
+    public void ToSqlComment_AnUnknownColumnIsLeftOut()
     {
         var info = new QueryTagInfo { FilePath = "/app/src/Test.cs", LineNumber = 42, ColumnNumber = 0 };
         var comment = info.ToSqlComment(includeFrameworkVersion: false);
-        Assert.Contains("Test.cs%3A42%3A1", comment);
+        Assert.Contains("file='%2Fapp%2Fsrc%2FTest.cs%3A42'", comment);
     }
 
     [Fact]

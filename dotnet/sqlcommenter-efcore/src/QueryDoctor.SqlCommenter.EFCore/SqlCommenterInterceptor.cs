@@ -152,7 +152,7 @@ public class SqlCommenterInterceptor : DbCommandInterceptor
                 {
                     FilePath = fileName,
                     LineNumber = lineNumber,
-                    ColumnNumber = columnNumber > 0 ? columnNumber : 1,
+                    ColumnNumber = columnNumber,
                     MemberName = method.Name,
                     Controller = GetControllerName(declaringType),
                     Action = GetActionName(declaringType, method),
