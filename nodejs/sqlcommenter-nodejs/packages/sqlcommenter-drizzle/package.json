@@ -46,7 +46,6 @@
     "fastify": "^5.12.8",
     "hono": "^4.13.23",
     "postgres": "^3.4.10",
-    "rewiremock": "^3.14.6",
     "tsx": "^4.23.15",
     "typescript": "^5.9.3"
   },
