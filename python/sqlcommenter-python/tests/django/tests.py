@@ -23,8 +23,6 @@ from google.cloud.sqlcommenter.django.middleware import (
     QueryWrapper, SqlCommenter,
 )
 
-from ..compat import mock
-from ..opencensus_mock import mock_opencensus_tracer
 from ..opentelemetry_mock import mock_opentelemetry_context
 from . import views
 
@@ -137,27 +135,11 @@ class Tests(TestCase):
         # Raises error if execute_wrappers fails
         self.client.get('/')
 
-    def test_opencensus_disabled(self):
-        """Opencensus fields are omitted by default."""
-        with mock_opencensus_tracer():
-            query = self.get_query()
-            self.assertNotIn("traceparent", query)
-            self.assertNotIn("tracestate", query)
-
     def test_opentelemetry_disabled(self):
         """OpenTelemetry fields are omitted by default."""
         query = self.get_query()
         self.assertNotIn("traceparent", query)
         self.assertNotIn("tracestate", query)
-
-    def test_opencensus_enabled(self):
-        with mock_opencensus_tracer(), self.settings(SQLCOMMENTER_WITH_OPENCENSUS=True):
-            query = self.get_query()
-            self.assertIn(
-                "traceparent='00-trace%%20id-span%%20id-00',"
-                "tracestate='congo%%3Dt61rcWkgMzE%%2Crojo%%3D00f067aa0ba902b7'",
-                query,
-            )
 
     def test_opentelemetry_enabled(self):
         with mock_opentelemetry_context(), self.settings(SQLCOMMENTER_WITH_OPENTELEMETRY=True):
@@ -167,14 +149,3 @@ class Tests(TestCase):
                 "tracestate='some_key%%3Dsome_value'",
                 query,
             )
-
-    def test_both_opentelemetry_and_opencensus_warn(self):
-        with mock.patch(
-            "google.cloud.sqlcommenter.django.middleware.logger"
-        ) as logger_mock, self.settings(
-            SQLCOMMENTER_WITH_OPENCENSUS=True
-        ), self.settings(
-            SQLCOMMENTER_WITH_OPENTELEMETRY=True
-        ):
-            self.get_query()
-            self.assertEqual(len(logger_mock.warning.mock_calls), 1)
