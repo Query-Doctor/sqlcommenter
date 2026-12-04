@@ -14,11 +14,18 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+
 import psycopg2
 import psycopg2.extensions
-from google.cloud.sqlcommenter import comment_sql
-from google.cloud.sqlcommenter.flask import get_flask_info
-from google.cloud.sqlcommenter.opentelemetry import get_opentelemetry_values
+from google.cloud.sqlcommenter._cursor import CursorTagger
+
+_DRIVER_INFO = dict(
+    db_driver='psycopg2:%s' % psycopg2.__version__,
+    dbapi_threadsafety=psycopg2.threadsafety,
+    dbapi_level=psycopg2.apilevel,
+    libpq_version=psycopg2.__libpq_version__,
+    driver_paramstyle=psycopg2.paramstyle,
+)
 
 
 # This integration extends psycopg2.extensions.cursor
@@ -28,49 +35,41 @@ from google.cloud.sqlcommenter.opentelemetry import get_opentelemetry_values
 # to SQL comments due to their ephemeral nature. You can opt-in
 # by instead setting with_opentelemetry=True
 def CommenterCursorFactory(
-        with_framework=True, with_controller=True, with_route=True,
+        with_framework=True, with_controller=True, with_route=True, with_method=True,
         with_opentelemetry=False, with_db_driver=False,
         with_dbapi_threadsafety=False, with_dbapi_level=False,
-        with_libpq_version=False, with_driver_paramstyle=False):
+        with_libpq_version=False, with_driver_paramstyle=False,
+        with_file=True, base=psycopg2.extensions.cursor):
+    """
+    A cursor class for psycopg2.connect(cursor_factory=...), or for
+    connection.cursor(cursor_factory=...). `base` is the cursor class to
+    extend, such as psycopg2.extras.RealDictCursor.
+    """
 
-    attributes = {
-        'framework': with_framework,
-        'controller': with_controller,
-        'route': with_route,
-        'db_driver': with_db_driver,
-        'dbapi_threadsafety': with_dbapi_threadsafety,
-        'dbapi_level': with_dbapi_level,
-        'libpq_version': with_libpq_version,
-        'driver_paramstyle': with_driver_paramstyle,
-    }
+    tagger = CursorTagger(
+        _DRIVER_INFO,
+        {
+            'framework': with_framework,
+            'controller': with_controller,
+            'route': with_route,
+            'method': with_method,
+            'db_driver': with_db_driver,
+            'dbapi_threadsafety': with_dbapi_threadsafety,
+            'dbapi_level': with_dbapi_level,
+            'libpq_version': with_libpq_version,
+            'driver_paramstyle': with_driver_paramstyle,
+        },
+        with_opentelemetry,
+        with_file,
+    )
 
-    class CommenterCursor(psycopg2.extensions.cursor):
+    class CommenterCursor(base):
 
+        # psycopg2 %-formats the statement whenever args is not None.
         def execute(self, sql, args=None):
-            data = dict(
-                # Psycopg2/framework information
-                db_driver='psycopg2:%s' % psycopg2.__version__,
-                dbapi_threadsafety=psycopg2.threadsafety,
-                dbapi_level=psycopg2.apilevel,
-                libpq_version=psycopg2.__libpq_version__,
-                driver_paramstyle=psycopg2.paramstyle,
-            )
+            return super().execute(tagger.tag(sql, args is not None), args)
 
-            # Because psycopg2 is a plain database connectivity module,
-            # folks using it in a web framework such as flask will
-            # use it in unison with flask but initialize the parts disjointly,
-            # unlike Django which uses ORMs directly as part of the framework.
-            data.update(get_flask_info())
-
-            # Filter down to just the requested attributes.
-            data = {k: v for k, v in data.items() if attributes.get(k)}
-
-            if with_opentelemetry:
-                data.update(get_opentelemetry_values())
-
-            # psycopg2 %-formats the statement whenever args is not None.
-            sql = comment_sql(sql, data, double_percent=args is not None)
-
-            return psycopg2.extensions.cursor.execute(self, sql, args)
+        def executemany(self, sql, args_list):
+            return super().executemany(tagger.tag(sql, True), args_list)
 
     return CommenterCursor

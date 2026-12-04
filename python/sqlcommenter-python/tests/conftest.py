@@ -8,6 +8,7 @@ collect_ignore = [
         ("django", "django"),
         ("fastapi", "fastapi"),
         ("flask", "flask"),
+        ("psycopg", "psycopg"),
         ("psycopg2", "psycopg2"),
     ]
     if importlib.util.find_spec(module) is None

@@ -36,9 +36,9 @@ django = ["django>=5.2"]
 flask = ["flask>=3.0"]
 fastapi = ["fastapi"]
 psycopg2 = ["psycopg2>=2.9"]
+psycopg = ["psycopg>=3.1"]
 opentelemetry = ["opentelemetry-api>=1.0"]
-# forbiddenfruit patches the C cursor type that the psycopg2 tests stub out.
-test = ["pytest", "forbiddenfruit"]
+test = ["pytest"]
 
 [tool.setuptools.packages.find]
 include = ["google.cloud.sqlcommenter*"]

@@ -14,28 +14,43 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-from unittest import TestCase
+import os
+import sys
+from unittest import TestCase, mock
 
 import psycopg2.extensions
-from forbiddenfruit import curse
 from google.cloud.sqlcommenter._serialize import _encode
 from google.cloud.sqlcommenter.psycopg2.extension import CommenterCursorFactory
 
-from unittest import mock
-
 from ..opentelemetry_mock import mock_opentelemetry_context
+
+HERE = os.path.abspath(__file__)
+
+
+class Recorder(psycopg2.extensions.cursor):
+    """Records what the commenter cursor hands to psycopg2 instead of sending it."""
+
+    def execute(self, sql, args=None):
+        self.sent = (sql, args)
+
+    def executemany(self, sql, args_list):
+        self.sent = (sql, args_list)
+
+
+def recording_cursor(**kwargs):
+    class Cursor(CommenterCursorFactory(**kwargs), Recorder):
+        pass
+
+    # No connection: Recorder never touches the C cursor's state.
+    return Cursor.__new__(Cursor)
 
 
 class Psycopg2TestCase(TestCase):
 
     def assertSQL(self, sql, **kwargs):
-        def execute(self, sql, args=None):
-            pass
-        mocked_execute = mock.create_autospec(execute, return_value='worked')
-        curse(psycopg2.extensions.cursor, 'execute', mocked_execute)
-        cursor = CommenterCursorFactory(**kwargs)
-        self.assertEqual(cursor.execute(None, 'SELECT 1;'), 'worked')
-        mocked_execute.assert_called_with(None, sql, None)
+        cursor = recording_cursor(with_file=False, **kwargs)
+        cursor.execute('SELECT 1;')
+        self.assertEqual(cursor.sent, (sql, None))
 
 
 class Tests(Psycopg2TestCase):
@@ -81,37 +96,61 @@ class Tests(Psycopg2TestCase):
                 with_opentelemetry=True,
             )
 
+    def test_the_file_is_the_line_that_called_execute(self):
+        cursor = recording_cursor()
+        line = sys._getframe().f_lineno + 1
+        cursor.execute('SELECT 1')
+        self.assertIn("file='{}".format(_encode(f'{HERE}:{line}')), cursor.sent[0])
+        self.assertIn("func_name=", cursor.sent[0])
+
+    def test_percent_is_doubled_only_when_psycopg2_formats(self):
+        cursor = recording_cursor()
+        cursor.execute('SELECT 1')
+        self.assertNotIn('%%', cursor.sent[0])
+        cursor.execute('SELECT %s', ())
+        self.assertIn("file='{}".format(_encode(HERE).replace('%', '%%')), cursor.sent[0])
+        cursor.executemany('SELECT %s', [(1,)])
+        self.assertIn("file='{}".format(_encode(HERE).replace('%', '%%')), cursor.sent[0])
+
 
 class FlaskTests(Psycopg2TestCase):
     flask_info = {
         'framework': 'flask',
         'controller': 'c',
         'route': '/',
+        'method': 'GET',
     }
 
-    @mock.patch('google.cloud.sqlcommenter.psycopg2.extension.get_flask_info', return_value=flask_info)
+    @mock.patch('google.cloud.sqlcommenter._cursor.get_framework_info', return_value=flask_info)
     def test_all_data(self, get_info):
         self.assertSQL(
-            "SELECT 1/*controller='c',framework='flask',route='%2F'*/;",
+            "SELECT 1/*controller='c',framework='flask',method='GET',route='%2F'*/;",
         )
 
-    @mock.patch('google.cloud.sqlcommenter.psycopg2.extension.get_flask_info', return_value=flask_info)
+    @mock.patch('google.cloud.sqlcommenter._cursor.get_framework_info', return_value=flask_info)
     def test_framework_disabled(self, get_info):
         self.assertSQL(
-            "SELECT 1/*controller='c',route='%2F'*/;",
+            "SELECT 1/*controller='c',method='GET',route='%2F'*/;",
             with_framework=False,
         )
 
-    @mock.patch('google.cloud.sqlcommenter.psycopg2.extension.get_flask_info', return_value=flask_info)
+    @mock.patch('google.cloud.sqlcommenter._cursor.get_framework_info', return_value=flask_info)
     def test_controller_disabled(self, get_info):
         self.assertSQL(
-            "SELECT 1/*framework='flask',route='%2F'*/;",
+            "SELECT 1/*framework='flask',method='GET',route='%2F'*/;",
             with_controller=False,
         )
 
-    @mock.patch('google.cloud.sqlcommenter.psycopg2.extension.get_flask_info', return_value=flask_info)
+    @mock.patch('google.cloud.sqlcommenter._cursor.get_framework_info', return_value=flask_info)
     def test_route_disabled(self, get_info):
         self.assertSQL(
-            "SELECT 1/*controller='c',framework='flask'*/;",
+            "SELECT 1/*controller='c',framework='flask',method='GET'*/;",
             with_route=False,
+        )
+
+    @mock.patch('google.cloud.sqlcommenter._cursor.get_framework_info', return_value=flask_info)
+    def test_method_disabled(self, get_info):
+        self.assertSQL(
+            "SELECT 1/*controller='c',framework='flask',route='%2F'*/;",
+            with_method=False,
         )
