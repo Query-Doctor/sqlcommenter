@@ -142,7 +142,7 @@ Integrations in this repository, checked against sections 1 and 2 on the draft d
 | Python: SQLAlchemy, Peewee | absolute | Python 3.11+ | yes | yes |
 | Java: Hibernate, MyBatis | rebuilt from the package name, under `src/<set>/<language>/` when loaded from a build directory | none | yes | no: the path lacks the module's directory, and from a jar it is the package path alone |
 | .NET: Dapper | absolute | yes | yes | yes |
-| .NET: EF Core | cut after the first `src/` | always, `1` when unknown | none | no: shortened path, placeholder column |
+| .NET: EF Core | absolute | yes | yes | yes |
 | PHP: Eloquent, Doctrine | absolute | none | yes | yes |
 | Go: database/sql, GORM, pgx | relative to the main module root, else absolute | none | yes | yes |
 | Rust: sqlx | relative to the cargo workspace root | yes | yes | yes |
