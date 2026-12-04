@@ -10,11 +10,16 @@ trait TagsStatements
 {
     public function prepare(string $sql): Statement
     {
-        return parent::prepare(SqlCommenter::tag($sql));
+        return parent::prepare($this->tag($sql));
     }
 
     public function query(string $sql): Result
     {
-        return parent::query(SqlCommenter::tag($sql));
+        return parent::query($this->tag($sql));
+    }
+
+    private function tag(string $sql): string
+    {
+        return SqlCommenter::tag($sql, $this->routeTags);
     }
 }

@@ -8,8 +8,10 @@
     "doctrine/dbal": "^3.10 || ^4.0"
   },
   "require-dev": {
+    "doctrine/doctrine-bundle": "^2.13 || ^3.0",
     "doctrine/orm": "^2.20 || ^3.0",
     "phpunit/phpunit": "^11.5",
+    "symfony/framework-bundle": "^6.4 || ^7.0",
     "symfony/var-exporter": "^6.4 || ^7.0"
   },
   "autoload": {
