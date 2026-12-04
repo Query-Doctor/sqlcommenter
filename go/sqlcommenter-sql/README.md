@@ -30,13 +30,14 @@ db, err := sqlcommenter.Open("pgx", dsn)
 - `func_name`: last element of the import path, then the function as Go prints it: `handlers.loadUser`, `handlers.(*Server).ShowUser`. Closures and goroutines report the enclosing function; `[...]` is dropped.
 - `db_driver`: always `database/sql`.
 
-Frames from the standard library, `database/sql`, this package, the driver, files ending `.sql.go` or `.gen.go`, and packages passed to `WithSkipPackages` are passed over.
+Frames from the standard library, `database/sql`, GORM (`gorm.io/`), this package, the driver, files ending `.sql.go` or `.gen.go`, and packages passed to `WithSkipPackages` are passed over.
 
 ## Limits
 
-- `DB.Prepare` statements are prepared again on each other connection they run on, and `Tx.Stmt` too; that preparation names the triggering call.
-- With no application frame on the stack (`go q.GetUser(ctx, id)` straight into generated code), only `db_driver` is written.
-- A query builder between your code and `database/sql` gets named unless you skip it.
+- `DB.Prepare` statements are prepared again on each other connection they run on (`Tx.Stmt` too), naming the triggering call.
+- With no application frame on the stack, only `db_driver` is written.
+- Other query builders get named unless skipped.
+- GORM's `PrepareStmt: true` tags correctly, but a second call site sending identical SQL reuses the first site's statement and tag.
 - `sql.Conn.Raw` hands you the wrapper; assert `interface{ Unwrap() driver.Conn }` to reach the driver's conn.
 - pg_stat_statements keeps the first text it saw per statement, so call sites sending identical SQL share one tag.
 - About 1 to 2 µs per statement (Apple M2 Max), mostly `runtime.Callers`.
