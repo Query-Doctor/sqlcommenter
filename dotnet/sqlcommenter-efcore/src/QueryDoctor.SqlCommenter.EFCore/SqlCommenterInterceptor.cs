@@ -1,5 +1,4 @@
 using System.Data.Common;
-using System.Diagnostics;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace QueryDoctor.SqlCommenter.EFCore;
@@ -11,15 +10,6 @@ namespace QueryDoctor.SqlCommenter.EFCore;
 public class SqlCommenterInterceptor : DbCommandInterceptor
 {
     private readonly SqlCommenterOptions _options;
-
-    private static readonly HashSet<string> _frameworkAssemblyPrefixes =
-    [
-        "Microsoft.EntityFrameworkCore",
-        "Npgsql",
-        "System.",
-        "Microsoft.Extensions",
-        "Microsoft.AspNetCore"
-    ];
 
     /// <summary>
     /// Initializes a new instance of <see cref="SqlCommenterInterceptor"/>.
@@ -123,42 +113,21 @@ public class SqlCommenterInterceptor : DbCommandInterceptor
     {
         try
         {
-            var stackTrace = new StackTrace(fNeedFileInfo: true);
-            var frames = stackTrace.GetFrames();
-
-            if (frames == null)
+            if (CallerFinder.Find(_options.MaxStackDepth) is not { Source: { } method } frame)
                 return null;
 
-            for (int i = 0; i < Math.Min(frames.Length, _options.MaxStackDepth); i++)
+            var declaringType = method.DeclaringType!;
+            return new QueryTagInfo
             {
-                var frame = frames[i];
-                var method = frame.GetMethod();
-                if (method == null) continue;
-
-                var declaringType = method.DeclaringType;
-                if (declaringType == null) continue;
-
-                var assemblyName = declaringType.Assembly.GetName().Name;
-                if (assemblyName == null) continue;
-
-                if (IsFrameworkAssembly(assemblyName)) continue;
-                if (declaringType.Namespace?.StartsWith("QueryDoctor.SqlCommenter.EFCore") == true) continue;
-
-                var fileName = frame.GetFileName();
-                var lineNumber = frame.GetFileLineNumber();
-                var columnNumber = frame.GetFileColumnNumber();
-
-                return new QueryTagInfo
-                {
-                    FilePath = fileName,
-                    LineNumber = lineNumber,
-                    ColumnNumber = columnNumber,
-                    MemberName = method.Name,
-                    Controller = GetControllerName(declaringType),
-                    Action = GetActionName(declaringType, method),
-                    HttpMethod = GetHttpMethod(method)
-                };
-            }
+                // Line 0 is a hidden sequence point: compiler-generated code with no line of its own.
+                FilePath = frame.Line > 0 ? frame.File : null,
+                LineNumber = frame.Line,
+                ColumnNumber = frame.Column,
+                MemberName = method.Name,
+                Controller = GetControllerName(declaringType),
+                Action = GetActionName(declaringType, method),
+                HttpMethod = GetHttpMethod(method)
+            };
         }
         catch
         {
@@ -166,16 +135,6 @@ public class SqlCommenterInterceptor : DbCommandInterceptor
         }
 
         return null;
-    }
-
-    private static bool IsFrameworkAssembly(string assemblyName)
-    {
-        foreach (var prefix in _frameworkAssemblyPrefixes)
-        {
-            if (assemblyName.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-                return true;
-        }
-        return false;
     }
 
     private static string? GetControllerName(Type type)

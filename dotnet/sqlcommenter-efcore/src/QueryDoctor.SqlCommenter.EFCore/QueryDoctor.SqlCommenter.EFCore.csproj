@@ -33,6 +33,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="QueryDoctor.SqlCommenter.EFCore.Tests" />
     <None Include="../../README.md" Pack="true" PackagePath="" />
   </ItemGroup>
 
