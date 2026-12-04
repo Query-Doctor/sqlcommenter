@@ -15,7 +15,7 @@ describe("A statement that already holds a comment", () => {
     const query = (sql) => fakeKnex.Client.prototype.query(null, { sql }).then((obj) => obj.sql);
 
     before(() => {
-        wrapMainKnex(fakeKnex, { db_driver: true });
+        wrapMainKnex(fakeKnex, { file: false, func_name: false, db_driver: true });
     });
 
     it("is tagged when the comment leads, such as an optimizer hint", async () => {

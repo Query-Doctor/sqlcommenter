@@ -45,7 +45,7 @@ describe("Comments for Knex - Express Middleware", function() {
     
     before(function() {
         // use as an express middleware
-        app.use(wrapMainKnexAsMiddleware(fakeKnex, {db_driver: true, route: true}));
+        app.use(wrapMainKnexAsMiddleware(fakeKnex, {file: false, func_name: false, db_driver: true, route: true}));
         app.get('/test-comment', (req, res) => {
             fakeKnex.Client.prototype.query(null, 'SELECT * from people')
             .then(({sql}) => res.json({query: sql}))

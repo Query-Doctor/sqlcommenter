@@ -12,7 +12,7 @@ describe("A statement ending in ';'", () => {
     };
 
     before(() => {
-        wrapMainKnex(fakeKnex, { db_driver: true });
+        wrapMainKnex(fakeKnex, { file: false, func_name: false, db_driver: true });
     });
 
     it("gets the comment before the ';'", async () => {

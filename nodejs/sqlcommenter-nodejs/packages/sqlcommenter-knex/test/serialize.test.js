@@ -12,7 +12,7 @@ describe("A tag value holding a quote", () => {
     };
 
     before(() => {
-        wrapMainKnex(fakeKnex, { db_driver: true });
+        wrapMainKnex(fakeKnex, { file: false, func_name: false, db_driver: true });
     });
 
     it("has the quote escaped", async () => {

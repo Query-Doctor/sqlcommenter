@@ -12,7 +12,7 @@ describe("A statement with no tag to send", () => {
 
     before(() => {
         // route is the only key included, and no request is in scope.
-        wrapMainKnex(fakeKnex, { route: true });
+        wrapMainKnex(fakeKnex, { file: false, func_name: false, route: true });
     });
 
     it("is sent unchanged", async () => {

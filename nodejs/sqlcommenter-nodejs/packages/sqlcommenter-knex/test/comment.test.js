@@ -41,7 +41,7 @@ describe("Comments for Knex", () => {
     };
 
     before(() => {
-        wrapMainKnex(fakeKnex, { db_driver: true })
+        wrapMainKnex(fakeKnex, { file: false, func_name: false, db_driver: true })
     });
 
     describe("Cases", () => {
@@ -133,7 +133,7 @@ describe("With OpenTelemetry tracing", () => {
     before(() => {
         contextManager = new AsyncHooksContextManager();
         context.setGlobalContextManager(contextManager.enable());
-        wrapMainKnex(fakeKnex, { db_driver: true, traceparent: true, tracestate: true }, { TraceProvider: "" });
+        wrapMainKnex(fakeKnex, { file: false, func_name: false, db_driver: true, traceparent: true, tracestate: true }, { TraceProvider: "" });
     });
 
     after(() => {
