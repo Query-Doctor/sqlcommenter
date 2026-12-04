@@ -1,7 +1,7 @@
 const { Sequelize, DataTypes } = require("sequelize");
 const {
   wrapSequelizeAsMiddleware,
-} = require("@google-cloud/sqlcommenter-sequelize");
+} = require("@query-doctor/sqlcommenter-sequelize");
 
 const sequelize = new Sequelize(
   "postgres",

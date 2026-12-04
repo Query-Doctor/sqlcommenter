@@ -18,14 +18,14 @@ select "id", "total" from "orders" where "total" > $1 /*file='%2Fsrv%2Fapp%2Flib
 ### Installation
 
 ```shell
-npm install @google-cloud/sqlcommenter-knex
+npm install @query-doctor/sqlcommenter-knex
 ```
 
 ### Usage
 
 ```javascript
 const Knex = require('knex');
-const { wrapMainKnex } = require('@google-cloud/sqlcommenter-knex');
+const { wrapMainKnex } = require('@query-doctor/sqlcommenter-knex');
 
 wrapMainKnex(Knex);
 const knex = Knex({ client: 'pg', connection: process.env.DATABASE_URL });
@@ -34,7 +34,7 @@ const knex = Knex({ client: 'pg', connection: process.env.DATABASE_URL });
 With Express, use the middleware instead, which also adds `route`:
 
 ```javascript
-const { wrapMainKnexAsMiddleware } = require('@google-cloud/sqlcommenter-knex');
+const { wrapMainKnexAsMiddleware } = require('@query-doctor/sqlcommenter-knex');
 
 app.use(wrapMainKnexAsMiddleware(Knex));
 ```

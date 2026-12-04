@@ -19,14 +19,14 @@ SELECT "id", "total" FROM "orders" AS "Order" WHERE "Order"."total" > 0 /*file='
 ### Installation
 
 ```shell
-npm install @google-cloud/sqlcommenter-sequelize
+npm install @query-doctor/sqlcommenter-sequelize
 ```
 
 ### Usage
 
 ```javascript
 const { Sequelize } = require('sequelize');
-const { wrapSequelize } = require('@google-cloud/sqlcommenter-sequelize');
+const { wrapSequelize } = require('@query-doctor/sqlcommenter-sequelize');
 
 const sequelize = new Sequelize(process.env.DATABASE_URL);
 wrapSequelize(sequelize);
@@ -35,7 +35,7 @@ wrapSequelize(sequelize);
 With Express, use the middleware instead, which also adds `route`:
 
 ```javascript
-const { wrapSequelizeAsMiddleware } = require('@google-cloud/sqlcommenter-sequelize');
+const { wrapSequelizeAsMiddleware } = require('@query-doctor/sqlcommenter-sequelize');
 
 app.use(wrapSequelizeAsMiddleware(sequelize));
 ```
