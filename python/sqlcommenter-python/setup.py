@@ -40,7 +40,6 @@ setup(
         'flask': ['flask'],
         'fastapi': ['fastapi'],
         'psycopg2': ['psycopg2'],
-        'opencensus': ['opencensus'],
         'opentelemetry': ["opentelemetry-api ~= 1.0"],
     },
     classifiers=[
