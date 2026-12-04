@@ -2,34 +2,51 @@ name: .NET EF Core Tests
 
 on:
   push:
-    branches: [master]
+    branches:
+      - master
     paths:
-      - 'dotnet/**'
+      - dotnet/sqlcommenter-efcore/**
+      - .github/workflows/dotnet-efcore-tests.yaml
   pull_request:
-    branches: [master]
     paths:
-      - 'dotnet/**'
+      - dotnet/sqlcommenter-efcore/**
+      - .github/workflows/dotnet-efcore-tests.yaml
 
 jobs:
   test:
-    runs-on: ubuntu-latest
-
+    # The package targets net8.0 and references EF Core 8, so .NET 8 is the one runtime to test.
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: pw
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      SQLCOMMENTER_PG: postgres:pw@localhost:5432/postgres
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
     steps:
       - uses: actions/checkout@v4
-
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '8.0.x'
-
-      - name: Restore dependencies
-        run: dotnet restore
-        working-directory: dotnet/sqlcommenter-efcore
-
-      - name: Build
-        run: dotnet build --no-restore
-        working-directory: dotnet/sqlcommenter-efcore
-
-      - name: Test
-        run: dotnet test --no-build --verbosity normal
-        working-directory: dotnet/sqlcommenter-efcore
+          dotnet-version: 8.0.x
+      - uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-efcore-8.0-${{ hashFiles('dotnet/sqlcommenter-efcore/**/*.csproj') }}
+          restore-keys: nuget-efcore-8.0-
+      # Service containers take no command line, so pg_stat_statements is loaded with ALTER SYSTEM and a restart.
+      - run: |
+          docker exec ${{ job.services.postgres.id }} psql -U postgres -c "ALTER SYSTEM SET shared_preload_libraries = 'pg_stat_statements'"
+          docker restart ${{ job.services.postgres.id }}
+          until docker exec ${{ job.services.postgres.id }} pg_isready -U postgres; do sleep 1; done
+          docker exec ${{ job.services.postgres.id }} psql -U postgres -c "CREATE EXTENSION pg_stat_statements"
+      - run: dotnet test
+        working-directory: ./dotnet/sqlcommenter-efcore
