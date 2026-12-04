@@ -59,6 +59,13 @@ func (c *commenter) tag(query string) string {
 	return c.r.Tag(query, 2)
 }
 
+// tagRequest is tag with the route and method of the request ctx carries.
+// Prepare does not use it: a prepared statement can outlive the request
+// that prepared it, and run for another route.
+func (c *commenter) tagRequest(ctx context.Context, query string) string {
+	return c.r.TagRequest(ctx, query, 2)
+}
+
 // WrapConnector returns a connector whose connections tag every statement.
 //
 //	db := sql.OpenDB(sqlcommenter.WrapConnector(connector))
@@ -198,7 +205,7 @@ func (c *conn) PrepareContext(ctx context.Context, query string) (driver.Stmt, e
 
 func (c *conn) ExecContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Result, error) {
 	if e, ok := c.Conn.(driver.ExecerContext); ok {
-		return e.ExecContext(ctx, c.c.tag(query), args)
+		return e.ExecContext(ctx, c.c.tagRequest(ctx, query), args)
 	}
 	if e, ok := c.Conn.(driver.Execer); ok {
 		dargs, err := namedValueToValue(args)
@@ -208,7 +215,7 @@ func (c *conn) ExecContext(ctx context.Context, query string, args []driver.Name
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		return e.Exec(c.c.tag(query), dargs)
+		return e.Exec(c.c.tagRequest(ctx, query), dargs)
 	}
 	// database/sql then prepares the statement, which PrepareContext tags.
 	return nil, driver.ErrSkip
@@ -216,7 +223,7 @@ func (c *conn) ExecContext(ctx context.Context, query string, args []driver.Name
 
 func (c *conn) QueryContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
 	if q, ok := c.Conn.(driver.QueryerContext); ok {
-		return q.QueryContext(ctx, c.c.tag(query), args)
+		return q.QueryContext(ctx, c.c.tagRequest(ctx, query), args)
 	}
 	if q, ok := c.Conn.(driver.Queryer); ok {
 		dargs, err := namedValueToValue(args)
@@ -226,7 +233,7 @@ func (c *conn) QueryContext(ctx context.Context, query string, args []driver.Nam
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		return q.Query(c.c.tag(query), dargs)
+		return q.Query(c.c.tagRequest(ctx, query), dargs)
 	}
 	return nil, driver.ErrSkip
 }

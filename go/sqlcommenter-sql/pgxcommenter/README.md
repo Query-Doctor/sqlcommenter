@@ -24,7 +24,7 @@ q.WithTx(tx).AddStock(ctx, arg)
 
 ## Tags
 
-`file` and `func_name` have the [database/sql wrapper's format](../README.md#tags); `db_driver` is `pgx`. Frames from `github.com/jackc/`, files ending `.sql.go` or `.gen.go`, and `Queries` methods in `batch.go` are passed over.
+`file` and `func_name` have the [database/sql wrapper's format](../README.md#tags); `db_driver` is `pgx`. `route` and `method` come from the `ctx` of each call, filled in by the [router middleware](../README.md#route-and-method); `Prepare` leaves them out, since the statement can outlive the request. Frames from `github.com/jackc/`, files ending `.sql.go` or `.gen.go`, and `Queries` methods in `batch.go` are passed over.
 
 ## Limits
 

@@ -63,3 +63,30 @@ func TestPlacementMatchesNodeReference(t *testing.T) {
 		}
 	}
 }
+
+// withRequest appends to the cached comment instead of sorting again, which
+// is right only while route and method sort after every other key.
+func TestWithRequestMatchesSerializeTags(t *testing.T) {
+	base := [][2]string{{"db_driver", "pgx"}, {"file", "handlers/users.go:12"}, {"func_name", "handlers.ShowUser"}}
+	for _, c := range []struct{ route, method string }{
+		{"/users/{id}", "GET"},
+		{"/users/:id", "POST"},
+		{"/files/{path...}", ""},
+		{"/it's/*", "DELETE"},
+	} {
+		// With a call site, and with db_driver alone (no application frame).
+		for _, tags := range [][][2]string{base, base[:1]} {
+			got := withRequest(serializeTags(tags), c.route, c.method)
+			all := append([][2]string{{"route", c.route}}, tags...)
+			if c.method != "" {
+				all = append(all, [2]string{"method", c.method})
+			}
+			if w := serializeTags(all); got != w {
+				t.Errorf("route %q method %q:\n got %s\nwant %s", c.route, c.method, got, w)
+			}
+		}
+	}
+	if got, want := withRequest(serializeTags(base), "", "GET"), serializeTags(base); got != want {
+		t.Errorf("method without route: got %s, want %s", got, want)
+	}
+}

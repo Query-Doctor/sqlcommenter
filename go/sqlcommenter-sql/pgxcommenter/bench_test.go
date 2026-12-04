@@ -7,6 +7,7 @@ import (
 
 	"github.com/query-doctor/sqlcommenter/go/sqlcommenter-sql/internal/testapp/pgxhandlers"
 	"github.com/query-doctor/sqlcommenter/go/sqlcommenter-sql/pgxcommenter"
+	"github.com/query-doctor/sqlcommenter/go/sqlcommenter-sql/route"
 )
 
 // BenchmarkQueryRow measures one statement through generated query code
@@ -28,23 +29,29 @@ func nest(n int, f func() error) error {
 }
 
 func benchmarkQueryRow(b *testing.B, depth int) {
-	ctx := context.Background()
 	cases := []struct {
 		name string
 		wrap func(f *fakePool) pgxhandlers.DB
+		ctx  context.Context
 	}{
-		{"untagged", func(f *fakePool) pgxhandlers.DB { return f }},
-		{"tagged-cached", func(f *fakePool) pgxhandlers.DB { return pgxcommenter.Wrap(f) }},
+		{"untagged", func(f *fakePool) pgxhandlers.DB { return f }, nil},
+		{"tagged-cached", func(f *fakePool) pgxhandlers.DB { return pgxcommenter.Wrap(f) }, nil},
+		{"tagged-cached-route", func(f *fakePool) pgxhandlers.DB { return pgxcommenter.Wrap(f) },
+			route.NewContext(context.Background(), "/products/{id}", "GET")},
 		{"tagged-uncached", func(f *fakePool) pgxhandlers.DB {
 			db := pgxcommenter.Wrap(f)
 			pgxcommenter.DisableCache(db)
 			return db
-		}},
+		}, nil},
 	}
 	for _, c := range cases {
 		b.Run(c.name, func(b *testing.B) {
 			f := &fakePool{}
 			cat := &pgxhandlers.Catalog{DB: c.wrap(f)}
+			ctx := c.ctx
+			if ctx == nil {
+				ctx = context.Background()
+			}
 			show := func() error { return cat.ShowProduct(ctx, 1) }
 			b.ReportAllocs()
 			for i := 0; b.Loop(); i++ {

@@ -145,7 +145,7 @@ Integrations in this repository, checked against sections 1 and 2 on the draft d
 | .NET: EF Core | absolute | yes | yes | yes |
 | PHP: Eloquent, Doctrine | absolute | none | yes | yes |
 | Ruby: Rails (Active Record) | absolute | none | yes | yes |
-| Go: database/sql, GORM, pgx | relative to the main module root, else absolute | none | yes | yes |
+| Go: database/sql, GORM, pgx; `route` and `method` from net/http, chi, gin, Echo v4, gorilla/mux | relative to the main module root, else absolute | none | yes | yes |
 | Rust: sqlx | relative to the cargo workspace root | yes | yes | yes |
 | Inherited from Google: Knex, Sequelize, Django, psycopg2, Spring, Laravel (`sqlcommenter-php`), Go (`go/core`, `go/database/sql`) | not sent | | | no: no `file` |
 

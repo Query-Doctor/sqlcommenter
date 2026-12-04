@@ -5,6 +5,7 @@
 package callsite
 
 import (
+	"context"
 	"os"
 	"path"
 	"path/filepath"
@@ -14,6 +15,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/query-doctor/sqlcommenter/go/sqlcommenter-sql/route"
 )
 
 // defaultSkipPrefixes are packages that sit between application code and the
@@ -128,6 +131,23 @@ func (r *Resolver) Tag(sql string, skip int) string {
 		return sql
 	}
 	return AppendComment(sql, r.comment(skip+1))
+}
+
+// RequestComment is Comment with the route and method of the request ctx
+// carries, if any, added to it.
+func (r *Resolver) RequestComment(ctx context.Context, skip int) string {
+	pattern, method := route.FromContext(ctx)
+	return withRequest(r.comment(skip+1), pattern, method)
+}
+
+// TagRequest is Tag with the route and method of the request ctx carries, if
+// any, added to the comment.
+func (r *Resolver) TagRequest(ctx context.Context, sql string, skip int) string {
+	if HasTrailingComment(sql) {
+		return sql
+	}
+	pattern, method := route.FromContext(ctx)
+	return AppendComment(sql, withRequest(r.comment(skip+1), pattern, method))
 }
 
 // findModuleRoot returns the nearest directory at or above dir holding a

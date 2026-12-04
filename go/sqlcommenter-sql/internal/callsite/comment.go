@@ -52,10 +52,31 @@ func serializeTags(tags [][2]string) string {
 	}
 	parts := make([]string, 0, len(tags))
 	for _, t := range tags {
-		parts = append(parts, escapeMeta(encodeURIComponent(t[0]))+"='"+escapeMeta(encodeURIComponent(t[1]))+"'")
+		parts = append(parts, pair(t[0], t[1]))
 	}
 	sort.Strings(parts)
 	return "/*" + strings.Join(parts, ",") + "*/"
+}
+
+func pair(key, value string) string {
+	return escapeMeta(encodeURIComponent(key)) + "='" + escapeMeta(encodeURIComponent(value)) + "'"
+}
+
+// withRequest adds a request's route and method to a comment from
+// serializeTags. Both keys sort after every key a Resolver writes
+// (db_driver, file, func_name), so they are appended, and the comment cached
+// per call site is reused rather than rebuilt. Without a route neither is
+// added: a method alone names no route.
+func withRequest(comment, route, method string) string {
+	if route == "" {
+		return comment
+	}
+	extra := ""
+	if method != "" {
+		extra = "," + pair("method", method)
+	}
+	extra += "," + pair("route", route)
+	return comment[:len(comment)-len("*/")] + extra + "*/"
 }
 
 func trimEnd(s string) string {

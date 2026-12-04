@@ -12,6 +12,7 @@ import (
 	"github.com/query-doctor/sqlcommenter/go/sqlcommenter-sql/internal/testapp/pgxdb"
 	"github.com/query-doctor/sqlcommenter/go/sqlcommenter-sql/internal/testapp/pgxhandlers"
 	"github.com/query-doctor/sqlcommenter/go/sqlcommenter-sql/pgxcommenter"
+	"github.com/query-doctor/sqlcommenter/go/sqlcommenter-sql/route"
 )
 
 // The wrapper fits the interface generated query code declares, and its
@@ -283,5 +284,44 @@ func TestSameCallSiteSameText(t *testing.T) {
 	calls := f.take()
 	if calls[0].sql != calls[1].sql || calls[1].sql != calls[2].sql {
 		t.Errorf("texts differ: %v", calls)
+	}
+}
+
+func TestRequestKeysComeFromTheContext(t *testing.T) {
+	f := &fakePool{}
+	db := pgxcommenter.Wrap(fakeConn{f})
+	req := route.NewContext(context.Background(), "/products/:id", "PUT")
+	db.Exec(req, "UPDATE t SET a = 1")
+	db.Query(req, "SELECT a FROM t")
+	db.QueryRow(req, "SELECT b FROM t")
+	b := &pgx.Batch{}
+	b.Queue("SELECT 1 FROM t")
+	db.SendBatch(req, b)
+	tx, _ := db.Begin(req)
+	tx.Exec(req, "UPDATE t SET a = 2")
+	db.Exec(context.Background(), "UPDATE t SET a = 3")
+	// A prepared statement can outlive the request and run for another route.
+	db.Prepare(req, "s1", "SELECT c FROM t")
+	tx.Prepare(req, "s2", "SELECT d FROM t")
+	calls := f.take()
+	if len(calls) != 8 {
+		t.Fatalf("got %d statements, want 8: %v", len(calls), calls)
+	}
+	for i, c := range calls {
+		_, q, _ := strings.Cut(c.sql, " AS ")
+		if !strings.HasPrefix(c.sql, "PREPARE ") {
+			q = c.sql
+		}
+		tg := tags(t, q)
+		want := [2]string{"/products/:id", "PUT"}
+		if i >= 5 {
+			want = [2]string{}
+		}
+		if g := [2]string{tg["route"], tg["method"]}; g != want {
+			t.Errorf("%q: route and method %q, want %q", c.sql, g, want)
+		}
+		if tg["func_name"] != testFunc+"TestRequestKeysComeFromTheContext" {
+			t.Errorf("%q: func_name %q", c.sql, tg["func_name"])
+		}
 	}
 }
