@@ -34,7 +34,7 @@ final class SqlCommenter
         if (Comments::alreadyHasTrailingComment($sql)) {
             return $sql;
         }
-        $tags = ['db_driver' => 'eloquent'];
+        $tags = ['db_driver' => 'eloquent', ...RouteTags::current()];
         $caller = CallerFinder::find();
         if ($caller !== null) {
             $tags['file'] = $caller->file;

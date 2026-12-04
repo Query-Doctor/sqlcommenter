@@ -17,6 +17,8 @@ use QueryDoctor\SqlCommenter\Eloquent\SqlCommenter;
  */
 final class PostgresEndToEndTest extends TestCase
 {
+    use ReadsTags;
+
     private static ?Capsule $capsule = null;
 
     public static function setUpBeforeClass(): void
@@ -56,29 +58,6 @@ final class PostgresEndToEndTest extends TestCase
         self::$capsule->getConnection()->select('SELECT pg_stat_statements_reset()');
     }
 
-    /** Query Doctor's reading of a trailing SQLCommenter comment (core/src/sql/analyzer.ts). */
-    private static function readTags(string $queryText): array
-    {
-        $end = rtrim(rtrim(rtrim($queryText), ';'));
-        self::assertStringEndsWith('*/', $end, $queryText);
-        $body = trim(substr($end, strrpos($end, '/*') + 2, -2));
-        $tags = [];
-        foreach (explode(',', $body) as $pair) {
-            [$key, $value] = explode('=', $pair);
-            $tags[rawurldecode(str_replace("\\'", "'", $key))] =
-                rawurldecode(str_replace("\\'", "'", trim($value, "'")));
-        }
-        return $tags;
-    }
-
-    /** Query Doctor's `callerPath`, plus the line it strips off. */
-    private static function callSite(string $fileTag): array
-    {
-        $first = trim(explode(';', $fileTag)[0]);
-        preg_match('/:(\d+)(?::\d+)?$/', $first, $match, PREG_OFFSET_CAPTURE);
-        return [substr($first, 0, $match[0][1]), (int) $match[1][0]];
-    }
-
     private static function recorded(string $like): string
     {
         $rows = self::$capsule->getConnection()->select(
@@ -98,6 +77,9 @@ final class PostgresEndToEndTest extends TestCase
         $this->assertSame([__FILE__, $line], self::callSite($tags['file']));
         $this->assertSame('PostgresEndToEndTest.testAQueryBuilderQueryTagsItsCallSite', $tags['func_name']);
         $this->assertSame('eloquent', $tags['db_driver']);
+        // Without a Laravel app there is no request to name.
+        $this->assertArrayNotHasKey('route', $tags);
+        $this->assertArrayNotHasKey('method', $tags);
     }
 
     public function testAModelQueryTagsItsCallSite(): void
