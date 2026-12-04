@@ -69,6 +69,12 @@
       <version>${mybatis.version}</version>
       <scope>provided</scope>
     </dependency>
+    <!-- Read only when the app has it, for the tags sqlcommenter-spring records per request. -->
+    <dependency>
+      <groupId>org.springframework</groupId>
+      <artifactId>spring-web</artifactId>
+      <scope>provided</scope>
+    </dependency>
 
     <dependency>
       <groupId>org.junit.jupiter</groupId>

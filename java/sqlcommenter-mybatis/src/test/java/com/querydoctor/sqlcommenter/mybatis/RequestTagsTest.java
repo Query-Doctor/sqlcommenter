@@ -1,0 +1,189 @@
+package com.querydoctor.sqlcommenter.mybatis;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.lang.reflect.Proxy;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import org.apache.ibatis.executor.statement.StatementHandler;
+import org.apache.ibatis.plugin.Interceptor;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
+
+class RequestTagsTest {
+  static final String ATTRIBUTE = "com.querydoctor.sqlcommenter.request_tags";
+
+  @AfterEach
+  void clearRequest() {
+    RequestContextHolder.resetRequestAttributes();
+  }
+
+  /** The SQL that reaches the connection when a handler prepares {@code select 1}. */
+  static String sentThrough(Interceptor interceptor) throws SQLException {
+    ClassLoader loader = RequestTagsTest.class.getClassLoader();
+    List<String> sent = new ArrayList<>();
+    Connection connection =
+        (Connection)
+            Proxy.newProxyInstance(
+                loader,
+                new Class<?>[] {Connection.class},
+                (proxy, method, args) -> {
+                  if (args != null && args.length > 0 && args[0] instanceof String sql) sent.add(sql);
+                  return null;
+                });
+    StatementHandler handler =
+        (StatementHandler)
+            Proxy.newProxyInstance(
+                loader,
+                new Class<?>[] {StatementHandler.class},
+                (proxy, method, args) -> {
+                  if (method.getName().equals("prepare")) {
+                    ((Connection) args[0]).prepareStatement("select 1");
+                  }
+                  return null;
+                });
+    ((StatementHandler) interceptor.plugin(handler)).prepare(connection, null);
+    assertEquals(1, sent.size(), sent.toString());
+    return sent.get(0);
+  }
+
+  @Test
+  void aStatementInARequestCarriesTheRequestTags() throws SQLException {
+    RequestContextHolder.setRequestAttributes(
+        new FakeRequestAttributes(
+            Map.of(ATTRIBUTE, Map.of("route", "/orders/{id}", "controller", "Order"))));
+
+    String sql = sentThrough(new SqlCommenterInterceptor());
+
+    assertTrue(
+        sql.matches(
+            "select 1/\\*controller='Order',db_driver='mybatis',file='[^']+',"
+                + "func_name='RequestTagsTest\\.sentThrough',"
+                + "route='%2Forders%2F%7Bid%7D'\\*/"),
+        sql);
+  }
+
+  @Test
+  void requestTagsCannotReplaceTheCallSite() throws SQLException {
+    RequestContextHolder.setRequestAttributes(
+        new FakeRequestAttributes(
+            Map.of(ATTRIBUTE, Map.of("db_driver", "x", "file", "x", "func_name", "x"))));
+
+    String sql = sentThrough(new SqlCommenterInterceptor());
+
+    assertTrue(sql.contains("db_driver='mybatis'"), sql);
+    assertTrue(sql.contains("func_name='RequestTagsTest.sentThrough'"), sql);
+    assertEquals(1, sql.split("file=").length - 1, sql);
+  }
+
+  @Test
+  void outsideARequestThereAreNoRequestTags() {
+    assertEquals(Map.of(), RequestTags.current());
+  }
+
+  @Test
+  void aRequestWithoutTheAttributeHasNoRequestTags() {
+    RequestContextHolder.setRequestAttributes(new FakeRequestAttributes(Map.of()));
+    assertEquals(Map.of(), RequestTags.current());
+  }
+
+  @Test
+  void anAppWithoutSpringWebStillGetsItsStatementsTagged() throws Exception {
+    ClassLoader withoutSpringWeb = new WithoutSpringWeb(getClass().getClassLoader());
+    assertThrows(
+        ClassNotFoundException.class,
+        () -> withoutSpringWeb.loadClass(RequestContextHolder.class.getName()));
+
+    Interceptor interceptor =
+        (Interceptor)
+            withoutSpringWeb
+                .loadClass(SqlCommenterInterceptor.class.getName())
+                .getDeclaredConstructor()
+                .newInstance();
+
+    assertTrue(sentThrough(interceptor).startsWith("select 1/*db_driver='mybatis'"));
+  }
+
+  /** Loads this package's classes itself and refuses every class from spring-web. */
+  static final class WithoutSpringWeb extends ClassLoader {
+    WithoutSpringWeb(ClassLoader parent) {
+      super(parent);
+    }
+
+    @Override
+    protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+      synchronized (getClassLoadingLock(name)) {
+        if (name.startsWith("org.springframework.web.")) throw new ClassNotFoundException(name);
+        if (!name.startsWith(RequestTags.class.getPackageName() + ".")) {
+          return super.loadClass(name, resolve);
+        }
+        Class<?> loaded = findLoadedClass(name);
+        if (loaded != null) return loaded;
+        try (InputStream in = getParent().getResourceAsStream(name.replace('.', '/') + ".class")) {
+          if (in == null) throw new ClassNotFoundException(name);
+          byte[] bytes = in.readAllBytes();
+          return defineClass(name, bytes, 0, bytes.length);
+        } catch (IOException e) {
+          throw new ClassNotFoundException(name, e);
+        }
+      }
+    }
+  }
+
+  /** Request-scoped attributes only, which is all RequestTags reads. */
+  static final class FakeRequestAttributes implements RequestAttributes {
+    private final Map<String, Object> attributes;
+
+    FakeRequestAttributes(Map<String, Object> attributes) {
+      this.attributes = new HashMap<>(attributes);
+    }
+
+    @Override
+    public Object getAttribute(String name, int scope) {
+      return scope == SCOPE_REQUEST ? attributes.get(name) : null;
+    }
+
+    @Override
+    public void setAttribute(String name, Object value, int scope) {
+      attributes.put(name, value);
+    }
+
+    @Override
+    public void removeAttribute(String name, int scope) {
+      attributes.remove(name);
+    }
+
+    @Override
+    public String[] getAttributeNames(int scope) {
+      return attributes.keySet().toArray(String[]::new);
+    }
+
+    @Override
+    public void registerDestructionCallback(String name, Runnable callback, int scope) {}
+
+    @Override
+    public Object resolveReference(String key) {
+      return null;
+    }
+
+    @Override
+    public String getSessionId() {
+      return "";
+    }
+
+    @Override
+    public Object getSessionMutex() {
+      return this;
+    }
+  }
+}
