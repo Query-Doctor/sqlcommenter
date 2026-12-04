@@ -94,7 +94,10 @@ exports.wrapMainKnex = (Knex, include={}, options={}) => {
             const value_text = serializeKeyOrValue(comments[key]);
             return `${key_text}='${value_text}'`;
         }).join(',');
-        
+
+        if (!commentStr)
+            return query.apply(this, [conn, obj]);
+
         const commented = appendComment(sqlStmt, `/*${commentStr}*/`);
         if (typeof obj === 'string') {
             obj = {sql: commented};
