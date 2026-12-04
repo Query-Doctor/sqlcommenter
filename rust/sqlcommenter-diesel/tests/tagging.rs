@@ -122,27 +122,14 @@ fn methods_closures_and_async_bodies_name_the_enclosing_function() {
     assert_eq!(func_name(&async_sql), "UserRepo::find_async");
 }
 
-fn same_shape_at_site_a() -> impl QueryId {
-    tag!(users::table.filter(users::id.eq(1)).select(users::name)).as_query()
-}
-
-fn same_shape_at_site_b() -> impl QueryId {
-    tag!(users::table.filter(users::id.eq(1)).select(users::name)).as_query()
-}
-
-/// diesel keys its prepared-statement cache by this id, so two call sites sharing one would
-/// send the first one's comment from both.
+/// diesel would key its prepared-statement cache by a static id, so two call sites, or two
+/// routes through one call site, sharing it would all send the first one's comment.
 #[test]
-fn each_call_site_has_its_own_statement_cache_key() {
-    let a = query_id(&same_shape_at_site_a());
-    let b = query_id(&same_shape_at_site_b());
-    assert!(a.is_some(), "a builder query keeps a static cache key");
-    assert_ne!(a, b);
-    assert_eq!(a, query_id(&same_shape_at_site_a()));
-}
-
-#[test]
-fn a_query_without_a_static_key_stays_keyed_by_its_text() {
-    let query = tag!(users::table.into_boxed::<Pg>().select(users::name));
-    assert_eq!(query_id(&query.as_query()), None);
+fn a_tagged_query_is_cached_by_its_text() {
+    let builder = tag!(users::table.filter(users::id.eq(1)).select(users::name));
+    assert!(query_id(&users::table.filter(users::id.eq(1))).is_some());
+    assert_eq!(query_id(&builder), None);
+    assert_eq!(query_id(&builder.as_query()), None);
+    let boxed = tag!(users::table.into_boxed::<Pg>().select(users::name));
+    assert_eq!(query_id(&boxed.as_query()), None);
 }

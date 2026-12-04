@@ -2,9 +2,10 @@
 //!
 //! The call site's file, line and function are known at compile time, so finding the caller
 //! costs nothing at run time. What remains is building the comment (once per call site with
-//! the static cache, every call without it) and rendering the SQL with the comment. diesel
-//! renders a query with a static `QueryId` only when it first prepares it on a connection, so
-//! the rendering cost is paid once per call site per connection, not per query.
+//! the static cache, every call without it) and rendering the SQL with the comment. A tagged
+//! query has no static `QueryId`, so diesel renders it on every execution to find its cached
+//! statement by text; an untagged builder query is rendered once per connection. During a
+//! request, `tag!` also copies the comment to add the request's keys.
 
 use std::hint::black_box;
 use std::time::Instant;
@@ -12,6 +13,7 @@ use std::time::Instant;
 use diesel::pg::{Pg, PgQueryBuilder};
 use diesel::prelude::*;
 use diesel::query_builder::{AsQuery, QueryBuilder, QueryFragment};
+use sqlcommenter_axum::RequestKeys;
 use sqlcommenter_diesel::{DB_DRIVER, tag};
 
 diesel::table! {
@@ -33,7 +35,7 @@ fn measure(label: &str, mut op: impl FnMut()) {
         op();
     }
     let ns = start.elapsed().as_nanos() as f64 / f64::from(ITERATIONS);
-    println!("{label:<52} {ns:>8.1} ns/query");
+    println!("{label:<50} {ns:>8.1} ns/query");
 }
 
 fn render(query: &impl QueryFragment<Pg>) -> String {
@@ -57,13 +59,21 @@ fn load_user() {
     measure("tag! on a query (comment cached per call site)", || {
         black_box(tag!(black_box(users::table.filter(users::id.eq(1)))));
     });
-    measure("render SQL, untagged (paid once per connection)", || {
+    measure("render SQL, untagged (once per connection)", || {
         black_box(render(&users::table.filter(users::id.eq(1)).as_query()));
     });
-    measure("render SQL, tagged (paid once per connection)", || {
+    measure("tag! + render SQL, no request (every query)", || {
         black_box(render(
             &tag!(users::table.filter(users::id.eq(1))).as_query(),
         ));
+    });
+    let request = RequestKeys::new("GET", Some("/users/{id}"));
+    request.sync_scope(|| {
+        measure("tag! + render SQL, in a request (every query)", || {
+            black_box(render(
+                &tag!(users::table.filter(users::id.eq(1))).as_query(),
+            ));
+        });
     });
 }
 

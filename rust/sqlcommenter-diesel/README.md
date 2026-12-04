@@ -25,9 +25,13 @@ fn load_user(conn: &mut PgConnection, id: i32) -> QueryResult<String> {
 - `file`: `file!():line!():column!()` of the `tag!` call, e.g. `src/users.rs:6:5`, relative to the cargo workspace root.
 - `func_name`: the enclosing function, with async bodies and closures folded into it and the call site's module path removed: `load_user`, `UserRepo::find`, `<UserRepo as Repo>::get`.
 
+## Route and method
+
+With `sqlcommenter-axum` or `sqlcommenter-actix-web`, queries tagged during a request also carry its `method` and `route` pattern, read when `tag!` runs. A blocking connection used from `spawn_blocking` or `web::block` needs `carry_fn` around the closure; see those READMEs.
+
 ## Prepared statements
 
-diesel caches prepared statements by query type, not by SQL text. Each `tag!` call site declares its own type, so two call sites building the same query get separate statements, each with its own comment, and each adds one statement per connection. Queries diesel caches by SQL text (boxed queries) or never caches (`UPDATE`) are tagged the same way.
+diesel caches a statement by query type when it can, which would send the first call site's or route's comment for every later one. A tagged query reports no static type, so diesel caches it by SQL text: one statement per call site and route per connection. diesel then renders the SQL on every execution to look it up.
 
 ## Known limits
 

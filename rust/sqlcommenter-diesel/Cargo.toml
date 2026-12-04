@@ -14,3 +14,9 @@ diesel = { version = "2.4.1", default-features = false }
 diesel = { version = "2.4.1", default-features = false, features = ["postgres"] }
 diesel-async = { version = "0.10.1", features = ["postgres"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+# Real axum and actix-web handlers for the request-key tests.
+sqlcommenter-axum = { path = "../sqlcommenter-axum" }
+sqlcommenter-actix-web = { path = "../sqlcommenter-actix-web" }
+axum = { version = "0.8.9", default-features = false, features = ["matched-path", "tokio"] }
+actix-web = { version = "4.14", default-features = false, features = ["macros"] }
+tower = { version = "0.5.3", features = ["util"] }

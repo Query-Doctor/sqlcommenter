@@ -1,13 +1,14 @@
 //! Tags diesel and diesel-async queries with a SQLCommenter comment naming the file and
 //! function that issued them.
 //!
-//! diesel caches a prepared statement per query *type* (`QueryId`), not per SQL text, so a
-//! comment added under the cache would be sent by every later call site that builds the same
-//! query shape. [`tag!`] instead puts the call site into the query's type: it declares a unit
-//! struct where it is written, and [`Tagged`] folds that struct into its `QueryId`. Each call
-//! site gets its own cache entry and keeps diesel's prepared-statement reuse.
+//! diesel caches a prepared statement per query *type* (`QueryId`) when the type allows it,
+//! so a comment added under that cache would be sent by every later call site, and every
+//! later request, that builds the same query shape. [`Tagged`] reports no static `QueryId`,
+//! which makes diesel key its cache by the SQL text instead: each call site and each route
+//! gets its own prepared statement, and diesel renders the SQL on every execution to look
+//! it up.
 
-use std::marker::PhantomData;
+use std::borrow::Cow;
 
 use diesel::backend::Backend;
 use diesel::query_builder::{AsQuery, AstPass, Query, QueryBuilder, QueryFragment, QueryId};
@@ -33,46 +34,45 @@ pub const DB_DRIVER: &str = "diesel";
 /// `delete`, `sql_query`; with `load`, `get_result(s)`, `first` and `execute`; through
 /// `diesel::RunQueryDsl` or `diesel_async::RunQueryDsl`. Write it around the whole query,
 /// last: no query builder method other than `limit` is available on the result.
+///
+/// When a request is in scope (see `sqlcommenter-axum` and `sqlcommenter-actix-web`), the
+/// comment also carries its `method` and `route`, read when `tag!` runs.
 #[macro_export]
 macro_rules! tag {
-    ($query:expr) => {{
-        // One type per call site: it becomes part of the query's prepared-statement cache key.
-        struct __SqlcommenterCallSite;
-        $crate::Tagged::<_, __SqlcommenterCallSite>::new(
+    ($query:expr) => {
+        $crate::Tagged::new(
             $query,
-            $crate::__private::sqlcommenter_core::caller_comment!($crate::DB_DRIVER),
+            $crate::__private::sqlcommenter_core::with_request(
+                $crate::__private::sqlcommenter_core::caller_comment!($crate::DB_DRIVER),
+            ),
         )
-    }};
+    };
 }
 
 /// A query whose SQL ends with a call site's comment. Build it with [`tag!`].
-///
-/// `S` is a type unique to the call site, so two call sites never share a `QueryId`.
-pub struct Tagged<Q, S> {
+pub struct Tagged<Q> {
     inner: Q,
-    comment: &'static str,
-    site: PhantomData<fn() -> S>,
+    comment: Cow<'static, str>,
 }
 
-impl<Q, S> Tagged<Q, S> {
-    pub fn new(inner: Q, comment: &'static str) -> Self {
+impl<Q> Tagged<Q> {
+    pub fn new(inner: Q, comment: impl Into<Cow<'static, str>>) -> Self {
         Self {
             inner,
-            comment,
-            site: PhantomData,
+            comment: comment.into(),
         }
     }
 
-    pub fn comment(&self) -> &'static str {
-        self.comment
+    pub fn comment(&self) -> &str {
+        &self.comment
     }
 
-    fn map<R>(self, f: impl FnOnce(Q) -> R) -> Tagged<R, S> {
+    fn map<R>(self, f: impl FnOnce(Q) -> R) -> Tagged<R> {
         Tagged::new(f(self.inner), self.comment)
     }
 }
 
-impl<Q, S> std::fmt::Debug for Tagged<Q, S> {
+impl<Q> std::fmt::Debug for Tagged<Q> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Tagged")
             .field("comment", &self.comment)
@@ -80,7 +80,7 @@ impl<Q, S> std::fmt::Debug for Tagged<Q, S> {
     }
 }
 
-impl<DB, Q, S> QueryFragment<DB> for Tagged<Q, S>
+impl<DB, Q> QueryFragment<DB> for Tagged<Q>
 where
     DB: Backend,
     DB::QueryBuilder: Default,
@@ -90,7 +90,7 @@ where
     /// comment without looking at the SQL before it.
     fn walk_ast<'b>(&'b self, mut pass: AstPass<'_, 'b, DB>) -> QueryResult<()> {
         self.inner.walk_ast(pass.reborrow())?;
-        pass.push_sql(self.comment);
+        pass.push_sql(&self.comment);
         Ok(())
     }
 
@@ -102,52 +102,54 @@ where
     fn to_sql(&self, out: &mut DB::QueryBuilder, backend: &DB) -> QueryResult<()> {
         let mut inner = DB::QueryBuilder::default();
         self.inner.to_sql(&mut inner, backend)?;
-        out.push_sql(&sqlcommenter_core::tag_sql(&inner.finish(), self.comment));
+        out.push_sql(&sqlcommenter_core::tag_sql(&inner.finish(), &self.comment));
         Ok(())
     }
 }
 
-impl<Q: QueryId, S: 'static> QueryId for Tagged<Q, S> {
-    type QueryId = Tagged<Q::QueryId, S>;
+// diesel caches a query without a static id by its SQL text, which includes the comment. The
+// id has to be off for every tagged query, not only those sent during a request: diesel reads
+// it from a type, and wrappers such as `&T` and `Box<T>` take the const, not `query_id()`.
+impl<Q: QueryId> QueryId for Tagged<Q> {
+    type QueryId = ();
 
-    // A query without a static id is cached by its SQL text, which includes the comment.
-    const HAS_STATIC_QUERY_ID: bool = Q::HAS_STATIC_QUERY_ID;
+    const HAS_STATIC_QUERY_ID: bool = false;
     const IS_WINDOW_FUNCTION: bool = Q::IS_WINDOW_FUNCTION;
 }
 
-impl<Q: AsQuery, S> AsQuery for Tagged<Q, S> {
+impl<Q: AsQuery> AsQuery for Tagged<Q> {
     type SqlType = Q::SqlType;
-    type Query = TaggedQuery<Q::Query, S>;
+    type Query = TaggedQuery<Q::Query>;
 
     fn as_query(self) -> Self::Query {
         TaggedQuery(self.map(AsQuery::as_query))
     }
 }
 
-impl<Q: LimitDsl, S> LimitDsl for Tagged<Q, S> {
-    type Output = Tagged<Q::Output, S>;
+impl<Q: LimitDsl> LimitDsl for Tagged<Q> {
+    type Output = Tagged<Q::Output>;
 
     fn limit(self, limit: i64) -> Self::Output {
         self.map(|inner| inner.limit(limit))
     }
 }
 
-impl<Q, S> RunQueryDslSupport for Tagged<Q, S> {}
+impl<Q> RunQueryDslSupport for Tagged<Q> {}
 
 /// A [`Tagged`] query that returns rows: what `load`, `get_result` and `first` run.
 ///
 /// It is separate from `Tagged` because diesel implements `AsQuery` for every `Query`, and
 /// `Tagged` needs its own `AsQuery` to tag statements such as a bare table or an `INSERT`
 /// that become a query only through `as_query`.
-pub struct TaggedQuery<Q, S>(Tagged<Q, S>);
+pub struct TaggedQuery<Q>(Tagged<Q>);
 
-impl<Q, S> std::fmt::Debug for TaggedQuery<Q, S> {
+impl<Q> std::fmt::Debug for TaggedQuery<Q> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         self.0.fmt(f)
     }
 }
 
-impl<DB, Q, S> QueryFragment<DB> for TaggedQuery<Q, S>
+impl<DB, Q> QueryFragment<DB> for TaggedQuery<Q>
 where
     DB: Backend,
     DB::QueryBuilder: Default,
@@ -162,18 +164,18 @@ where
     }
 }
 
-impl<Q: QueryId, S: 'static> QueryId for TaggedQuery<Q, S> {
-    type QueryId = Tagged<Q::QueryId, S>;
+impl<Q: QueryId> QueryId for TaggedQuery<Q> {
+    type QueryId = ();
 
-    const HAS_STATIC_QUERY_ID: bool = Q::HAS_STATIC_QUERY_ID;
+    const HAS_STATIC_QUERY_ID: bool = false;
     const IS_WINDOW_FUNCTION: bool = Q::IS_WINDOW_FUNCTION;
 }
 
-impl<Q: Query, S> Query for TaggedQuery<Q, S> {
+impl<Q: Query> Query for TaggedQuery<Q> {
     type SqlType = Q::SqlType;
 }
 
-impl<Q, S> RunQueryDslSupport for TaggedQuery<Q, S> {}
+impl<Q> RunQueryDslSupport for TaggedQuery<Q> {}
 
 #[doc(hidden)]
 pub mod __private {
