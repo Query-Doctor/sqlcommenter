@@ -4,12 +4,12 @@ namespace QueryDoctor\SqlCommenter\Doctrine;
 
 final class SqlCommenter
 {
-    public static function tag(string $sql): string
+    public static function tag(string $sql, ?RouteTags $routeTags = null): string
     {
         if (Comments::alreadyHasTrailingComment($sql)) {
             return $sql;
         }
-        $tags = ['db_driver' => 'doctrine'];
+        $tags = ['db_driver' => 'doctrine', ...($routeTags?->current() ?? [])];
         $caller = CallerFinder::find();
         if ($caller !== null) {
             $tags['file'] = $caller->file;
