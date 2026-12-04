@@ -1,0 +1,10 @@
+<Project>
+  <!-- CI overrides these per matrix entry: dotnet test -p:TestTargetFramework=net11.0 -p:DapperVersion=2.1.1 -->
+  <PropertyGroup>
+    <TestTargetFramework Condition="'$(TestTargetFramework)' == ''">net10.0</TestTargetFramework>
+    <DapperVersion Condition="'$(DapperVersion)' == ''">2.1.100</DapperVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+  </PropertyGroup>
+</Project>

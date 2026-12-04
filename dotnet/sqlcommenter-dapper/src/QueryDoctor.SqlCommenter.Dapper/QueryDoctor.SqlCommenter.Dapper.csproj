@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- Only System.Data.Common is used, so net8.0 lets apps on any current .NET reference it. -->
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>QueryDoctor.SqlCommenter.Dapper</RootNamespace>
+
+    <PackageId>QueryDoctor.SqlCommenter.Dapper</PackageId>
+    <Version>0.1.0</Version>
+    <Authors>Query Doctor</Authors>
+    <Company>Query Doctor</Company>
+    <Description>A DbConnection wrapper that tags every SQL statement Dapper sends with the file, line and method that issued it, as a SQLCommenter comment.</Description>
+    <PackageTags>sqlcommenter;dapper;sql;observability</PackageTags>
+    <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/query-doctor/sqlcommenter</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/query-doctor/sqlcommenter.git</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="QueryDoctor.SqlCommenter.Dapper.Tests" />
+    <None Include="../../README.md" Pack="true" PackagePath="" />
+  </ItemGroup>
+
+</Project>
