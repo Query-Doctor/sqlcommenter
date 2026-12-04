@@ -1,32 +1,53 @@
-name: Nodejs Sequelize Packages Test
+name: Nodejs Sequelize Tests
 
 on:
   push:
     branches:
       - master
     paths:
-      - nodejs/sqlcommenter-nodejs/packages/sqlcommenter-sequelize
+      - nodejs/sqlcommenter-nodejs/packages/sqlcommenter-sequelize/**
+      - .github/workflows/nodejs-sequelize-tests.yaml
   pull_request:
     paths:
-      - nodejs/sqlcommenter-nodejs/packages/sqlcommenter-sequelize
-jobs:
-  unittests:
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false  # ensures the entire test matrix is run, even if one permutation fails
-      matrix:
-        node-version: [ current, lts/* ]
+      - nodejs/sqlcommenter-nodejs/packages/sqlcommenter-sequelize/**
+      - .github/workflows/nodejs-sequelize-tests.yaml
 
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        # 20 is the package's engines floor.
+        node-version: ["20", lts/*, current]
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: pw
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      SQLCOMMENTER_PG: postgres:pw@localhost:5432/postgres
     steps:
-      - uses: actions/checkout@v3
-      - name: Use Node.js ${{ matrix.node-version }}
-        uses: actions/setup-node@v3
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node-version }}
+          cache: npm
+          cache-dependency-path: nodejs/sqlcommenter-nodejs/packages/sqlcommenter-sequelize/package-lock.json
+      # Service containers take no command line, so pg_stat_statements is loaded with ALTER SYSTEM and a restart.
+      - run: |
+          docker exec ${{ job.services.postgres.id }} psql -U postgres -c "ALTER SYSTEM SET shared_preload_libraries = 'pg_stat_statements'"
+          docker restart ${{ job.services.postgres.id }}
+          until docker exec ${{ job.services.postgres.id }} pg_isready -U postgres; do sleep 1; done
+          docker exec ${{ job.services.postgres.id }} psql -U postgres -c "CREATE EXTENSION pg_stat_statements"
       - run: npm ci
-        working-directory: ./nodejs/sqlcommenter-nodejs/packages/sqlcommenter-sequelize
-      - run: npm run build --if-present
         working-directory: ./nodejs/sqlcommenter-nodejs/packages/sqlcommenter-sequelize
       - run: npm test
         working-directory: ./nodejs/sqlcommenter-nodejs/packages/sqlcommenter-sequelize
-   
