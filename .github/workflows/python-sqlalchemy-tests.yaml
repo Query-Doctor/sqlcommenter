@@ -6,9 +6,11 @@ on:
       - master
     paths:
       - python/sqlcommenter-sqlalchemy/**
+      - python/sqlcommenter-python/**
   pull_request:
     paths:
       - python/sqlcommenter-sqlalchemy/**
+      - python/sqlcommenter-python/**
 
 jobs:
   test:
@@ -43,7 +45,11 @@ jobs:
           docker restart ${{ job.services.postgres.id }}
           until docker exec ${{ job.services.postgres.id }} pg_isready -U postgres; do sleep 1; done
           docker exec ${{ job.services.postgres.id }} psql -U postgres -c "CREATE EXTENSION pg_stat_statements"
-      - run: pip install -e '.[test]'
+      # The request-key tests read Flask and FastAPI requests through python/sqlcommenter-python.
+      # opentelemetry-api 1.46.0 made get_logger's optional arguments keyword-only
+      # (open-telemetry/opentelemetry-python#5934); FastAPI 0.165.1 still passes them
+      # positionally and fails every request.
+      - run: pip install -e '.[test]' -e ../sqlcommenter-python flask fastapi httpx 'opentelemetry-api<1.46'
         working-directory: ./python/sqlcommenter-sqlalchemy
       - run: python -m pytest
         working-directory: ./python/sqlcommenter-sqlalchemy
