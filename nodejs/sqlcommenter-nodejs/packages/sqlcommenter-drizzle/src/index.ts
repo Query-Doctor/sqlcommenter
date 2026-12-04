@@ -23,6 +23,12 @@ type DriverSession = { prepareQuery: (query: unknown) => unknown };
 // interleave inside it, so each query reads exactly its own caller.
 let currentCaller: CallerInfo | undefined;
 
+// True while a query reaches `prepareQuery` through the app's own `.prepare()`. Such a statement
+// is reused: on Postgres a name is sent once per connection, and the same name with a different
+// text fails ("Prepared statements must be unique"). So it only gets the tags that stay the same
+// for its call site, not the trace or the request it happened to be prepared in.
+let preparingByApp = false;
+
 // Marks a query object whose `then`/`execute`/`prepare` have already been wrapped, so chained
 // rebuilds returning the same object aren't wrapped twice.
 const TAGGED = Symbol("sqlcommenter-drizzle.tagged");
@@ -179,11 +185,14 @@ function tagExecutable(executable: any, caller: CallerInfo) {
     }
     executable[method] = function (this: unknown, ...args: unknown[]) {
       const previous = currentCaller;
+      const previousPreparing = preparingByApp;
       currentCaller = caller;
+      preparingByApp = method === "prepare";
       try {
         return original.apply(this, args);
       } finally {
         currentCaller = previous;
+        preparingByApp = previousPreparing;
       }
     };
   }
@@ -390,10 +399,13 @@ function patchSession(session: DriverSession) {
       // `currentCaller` is set by the built query whose synchronous execution reached this
       // call, so it's exactly the caller of the query being prepared.
       const caller = currentCaller;
-      const requestContext = als.getStore();
+      const stableOnly = preparingByApp;
+      const requestContext = stableOnly ? undefined : als.getStore();
       const tags: [string, string][] = [[WellKnownFields.dbDriver, "drizzle"]];
-      // adding traceparent and tracestate
-      pushW3CTraceContext(tags);
+      if (!stableOnly) {
+        // adding traceparent and tracestate
+        pushW3CTraceContext(tags);
+      }
       if (caller?.file) {
         tags.push([WellKnownFields.file, caller.file]);
       }
