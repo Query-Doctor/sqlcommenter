@@ -1,4 +1,4 @@
-package sqlcommenter
+package callsite
 
 import (
 	"runtime"
@@ -73,7 +73,7 @@ func TestRelativize(t *testing.T) {
 }
 
 func TestSkipFrame(t *testing.T) {
-	r := newResolver([]string{"github.com/acme/driver"}, []string{"github.com/acme/orm"})
+	r := New(Config{Driver: "database/sql", SkipPackages: []string{"github.com/acme/driver"}, SkipPrefixes: []string{"github.com/acme/orm"}})
 	cases := []struct {
 		fn, file string
 		skip     bool
@@ -111,7 +111,7 @@ func TestSkipFrame(t *testing.T) {
 // A main module whose path has no dot ("module shop") is not the standard
 // library, nor is its external test package.
 func TestDotlessMainModuleIsApplicationCode(t *testing.T) {
-	r := newResolver(nil, nil)
+	r := New(Config{Driver: "database/sql"})
 	r.mainPath = "shop"
 	for fn, skip := range map[string]bool{
 		"shop.Run":                 false,
@@ -132,7 +132,7 @@ func TestDotlessMainModuleIsApplicationCode(t *testing.T) {
 // call from here finds no application frame and tags the driver only, never a
 // library or standard library path.
 func TestCommentWithoutApplicationFrame(t *testing.T) {
-	r := newResolver(nil, nil)
+	r := New(Config{Driver: "database/sql"})
 	want := `/*db_driver='database%2Fsql'*/`
 	if got := r.comment(0); got != want {
 		t.Errorf("comment = %s, want %s", got, want)

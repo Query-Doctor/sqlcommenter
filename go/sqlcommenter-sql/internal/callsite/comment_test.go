@@ -1,4 +1,4 @@
-package sqlcommenter
+package callsite
 
 import "testing"
 
@@ -55,11 +55,11 @@ func TestPlacementMatchesNodeReference(t *testing.T) {
 		{"/*hint*/ SELECT 1", false, "/*hint*/ SELECT 1/*c*/"},
 	}
 	for _, c := range cases {
-		if got := hasTrailingComment(c.sql); got != c.hasTrailing {
-			t.Errorf("hasTrailingComment(%q) = %v, want %v", c.sql, got, c.hasTrailing)
+		if got := HasTrailingComment(c.sql); got != c.hasTrailing {
+			t.Errorf("HasTrailingComment(%q) = %v, want %v", c.sql, got, c.hasTrailing)
 		}
-		if got := appendComment(c.sql, "/*c*/"); got != c.appended {
-			t.Errorf("appendComment(%q) = %q, want %q", c.sql, got, c.appended)
+		if got := AppendComment(c.sql, "/*c*/"); got != c.appended {
+			t.Errorf("AppendComment(%q) = %q, want %q", c.sql, got, c.appended)
 		}
 	}
 }
