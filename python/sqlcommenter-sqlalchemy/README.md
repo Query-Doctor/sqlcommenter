@@ -1,0 +1,48 @@
+# query-doctor-sqlcommenter-sqlalchemy
+
+Adds a [SQLCommenter](https://google.github.io/sqlcommenter/) comment to every statement a
+SQLAlchemy engine sends, naming the file, line and function in your code that issued it.
+
+```python
+from sqlalchemy import create_engine
+from sqlcommenter_sqlalchemy import instrument
+
+engine = instrument(create_engine("postgresql+psycopg://..."))
+```
+
+`instrument` also takes an `AsyncEngine` from `create_async_engine`. A query issued at line 42 of
+`/srv/app/orders.py`, inside `list_orders`, reaches Postgres as:
+
+```sql
+SELECT ... /*db_driver='sqlalchemy',file='%2Fsrv%2Fapp%2Forders.py%3A42%3A9',func_name='list_orders'*/
+```
+
+The values are encoded the way the Node packages in this repository encode them, so a reader of
+one reads the other.
+
+## What it tags
+
+- `file`: absolute path, line and column of the first stack frame that is your code. Frames
+  from SQLAlchemy, this package, the standard library and anything under `site-packages` or
+  `dist-packages` are skipped. Columns need Python 3.11 or later; before that the value is
+  `path:line`.
+- `func_name`: the qualified name of the function holding that frame. Omitted at module level
+  and in lambdas.
+- `db_driver`: always `sqlalchemy`.
+
+A statement that already ends in a comment is sent unchanged.
+
+## Drivers
+
+Tested against Postgres with psycopg2, psycopg 3 and asyncpg. The hook is SQLAlchemy's
+`before_cursor_execute`, so it covers ORM sessions, Core and `exec_driver_sql` alike.
+
+## Tests
+
+```shell
+python -m venv .venv && .venv/bin/pip install -e '.[test]'
+.venv/bin/python -m pytest
+```
+
+The end-to-end tests need a Postgres with `pg_stat_statements` loaded, named in
+`SQLCOMMENTER_PG` as `user:password@host:port/db`; without it they are skipped.
