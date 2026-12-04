@@ -11,8 +11,7 @@ Contains all the various `sqlcommenter-*` implementations.
   - [X] [psycopg2](python/sqlcommenter-python/README.md#psycopg2)
   - [X] [sqlalchemy](python/sqlcommenter-python/README.md#sqlalchemy)
 - [X] [Java](java/sqlcommenter-java/README.md)
-  - [X] [Hibernate](java/sqlcommenter-java/README.md#hibernate)
-  - [X] [Spring+Hibernate](java/sqlcommenter-java/README.md#spring-hibernate)
+  - [X] [Hibernate](java/sqlcommenter-hibernate/README.md)
 - [X] Ruby
   - [X] [Rails](ruby/sqlcommenter-ruby/sqlcommenter_rails/README.md)
 - [X] [Node.js](nodejs/sqlcommenter-nodejs/README.md)
