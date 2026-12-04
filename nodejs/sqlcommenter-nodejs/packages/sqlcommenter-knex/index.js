@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-const {hasTrailingComment, appendComment} = require('./util');
+const {hasTrailingComment, appendComment, serializeKeyOrValue} = require('./util');
 const provider = require('./provider');
 const hook = require('./hooks');
 
@@ -90,9 +90,9 @@ exports.wrapMainKnex = (Knex, include={}, options={}) => {
         keys.sort();
 
         const commentStr = keys.map((key) => {
-            const uri_encoded_key = encodeURIComponent(key);
-            const uri_encoded_value = encodeURIComponent(comments[key]);
-            return `${uri_encoded_key}='${uri_encoded_value}'`;
+            const key_text = serializeKeyOrValue(key);
+            const value_text = serializeKeyOrValue(comments[key]);
+            return `${key_text}='${value_text}'`;
         }).join(',');
         
         const commented = appendComment(sqlStmt, `/*${commentStr}*/`);

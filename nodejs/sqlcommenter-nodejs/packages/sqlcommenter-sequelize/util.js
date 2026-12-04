@@ -99,3 +99,15 @@ exports.hasTrailingComment = (sql) => {
         end = end.slice(0, -1).trimEnd();
     return end.endsWith('*/');
 }
+
+/**
+ * Encodes a key or value as encodeURIComponent does, then escapes `'` as `\'`.
+ * encodeURIComponent leaves `'` as it is, and an unescaped one would end the
+ * quoted value early.
+ *
+ * @param {String} text The key or value
+ * @return {String} The serialized text
+ */
+exports.serializeKeyOrValue = (text) => {
+    return encodeURIComponent(text).replace(/'/g, "\\'");
+}
