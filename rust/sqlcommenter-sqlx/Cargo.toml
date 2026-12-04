@@ -1,0 +1,13 @@
+[package]
+name = "sqlcommenter-sqlx"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.94"
+license = "Apache-2.0"
+description = "Tag sqlx queries with the file and function that issued them, as a SQLCommenter comment"
+
+[dependencies]
+sqlx = { version = "0.9.1", default-features = false, features = ["postgres", "runtime-tokio"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
