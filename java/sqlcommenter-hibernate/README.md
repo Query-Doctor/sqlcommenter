@@ -15,12 +15,15 @@ In Spring Boot, put the same setting under `spring.jpa.properties`:
 spring.jpa.properties.hibernate.session_factory.statement_inspector=com.querydoctor.sqlcommenter.hibernate.SqlCommenterStatementInspector
 ```
 
-A query issued at line 42 of `com/acme/orders/OrderService.java`, inside `list`, reaches
-Postgres as:
+A query issued at line 42 of `services/orders/src/main/java/com/acme/orders/OrderService.java`,
+inside `list`, reaches Postgres from your jar as:
 
 ```sql
-select ... /*db_driver='hibernate',file='com%2Facme%2Forders%2FOrderService.java%3A42',func_name='OrderService.list'*/
+select ... /*db_driver='hibernate',file='services%2Forders%2Fsrc%2Fmain%2Fjava%2Fcom%2Facme%2Forders%2FOrderService.java%3A42',func_name='OrderService.list'*/
 ```
+
+The jar needs [sqlcommenter-source-index](../sqlcommenter-source-index/README.md) in its build
+for that path; see `file` below.
 
 The values are encoded the way the Node packages in this repository encode them, so a reader of
 one reads the other.
@@ -29,11 +32,19 @@ one reads the other.
 
 - `file`: the source file and line of the first stack frame that is your code. Frames from
   Hibernate, Spring, JPA, the JDBC driver, HikariCP, the JDK, Kotlin's standard library and
-  generated proxy classes are skipped. A Java stack frame carries the file name but no directory,
-  so the path is built from the class's package. When the class was loaded from a build
-  directory rather than a jar, the source set comes first: `src/test/java/...` for a class in
-  `target/test-classes` or `build/classes/java/test`. That is what lets a reader tell a query from
-  a test helper apart from one the app runs. There is no column.
+  generated proxy classes are skipped. A stack frame names the source file but not its
+  directory, so the path is found one of two ways:
+  - A class loaded from a build directory (`target/classes`, `target/test-classes`,
+    `build/classes/<language>/<set>`) gets the absolute path of its source file in the module,
+    such as `/home/me/shop/services/orders/src/test/java/com/acme/OrderServiceTest.java`, once
+    the file is found on disk. A query from a test helper then reads as one, since its path holds
+    `src/test/`.
+  - A class loaded from a jar gets its path from the repository root, read from the index that
+    [sqlcommenter-source-index](../sqlcommenter-source-index/README.md) writes into the jar.
+
+  With neither, `file` is left out and `func_name` is still sent. The package path alone
+  (`com/acme/OrderService.java`) cannot be opened and can name two files, which is why
+  [SPEC.md](../../SPEC.md) section 2.1 forbids it. There is no column.
 - `func_name`: `SimpleClassName.method`. A lambda is named after the method that holds it.
 - `db_driver`: always `hibernate`.
 - In a Spring MVC request that [sqlcommenter-spring](../sqlcommenter-java/README.md)'s interceptor

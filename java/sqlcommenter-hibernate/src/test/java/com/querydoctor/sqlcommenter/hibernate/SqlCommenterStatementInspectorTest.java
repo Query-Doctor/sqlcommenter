@@ -13,8 +13,12 @@ class SqlCommenterStatementInspectorTest {
     String sql = inspector.inspect("select 1;");
     assertEquals(
         "select 1/*db_driver='hibernate',"
-            + "file='src%2Ftest%2Fjava%2Fcom%2Fquerydoctor%2Fsqlcommenter%2Fhibernate%2FSqlCommenterStatementInspectorTest.java%3A"
-            + line
+            + "file='"
+            + Comments.encodeUriComponent(
+                SourcePathsTest.moduleFile(
+                        "src/test/java/com/querydoctor/sqlcommenter/hibernate/SqlCommenterStatementInspectorTest.java")
+                    + ":"
+                    + line)
             + "',func_name='SqlCommenterStatementInspectorTest.tagsAStatementWithItsCaller'*/;",
         sql);
   }

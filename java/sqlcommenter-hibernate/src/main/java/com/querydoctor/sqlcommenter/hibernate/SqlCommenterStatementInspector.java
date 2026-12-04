@@ -12,7 +12,7 @@ import org.hibernate.resource.jdbc.spi.StatementInspector;
  * <p>Register it with {@code hibernate.session_factory.statement_inspector}; in Spring Boot,
  * {@code spring.jpa.properties.hibernate.session_factory.statement_inspector}. Each statement gets
  * a SQLCommenter comment such as {@code
- * /*db_driver='hibernate',file='com%2Facme%2FOrderService.java%3A42',func_name='OrderService.list'*\/}.
+ * /*db_driver='hibernate',file='orders%2Fsrc%2Fmain%2Fjava%2Fcom%2Facme%2FOrderService.java%3A42',func_name='OrderService.list'*\/}.
  *
  * <p>Inside a Spring MVC request that sqlcommenter-spring's interceptor saw, the comment also
  * carries that request's tags, such as {@code route} and {@code controller}.
@@ -33,7 +33,7 @@ public class SqlCommenterStatementInspector implements StatementInspector {
     CallerFinder.find()
         .ifPresent(
             caller -> {
-              tags.add(Map.entry("file", caller.file()));
+              if (caller.file() != null) tags.add(Map.entry("file", caller.file()));
               tags.add(Map.entry("func_name", caller.funcName()));
             });
     return Comments.append(sql, Comments.serialize(tags));

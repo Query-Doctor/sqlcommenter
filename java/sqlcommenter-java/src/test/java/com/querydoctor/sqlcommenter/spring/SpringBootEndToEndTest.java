@@ -137,11 +137,15 @@ class SpringBootEndToEndTest {
     return URLDecoder.decode(s.replace("+", "%2B"), StandardCharsets.UTF_8);
   }
 
-  /** The controller's path and the line that holds {@code code}. */
+  /**
+   * The controller's absolute path and the line that holds {@code code}: the controller runs from
+   * target/test-classes, so sqlcommenter-hibernate finds its source file on disk.
+   */
   static String lineOf(String code) throws IOException {
     List<String> lines = Files.readAllLines(Path.of(CONTROLLER));
+    String path = Path.of(CONTROLLER).toAbsolutePath().toString().replace('\\', '/');
     for (int i = 0; i < lines.size(); i++) {
-      if (lines.get(i).contains(code)) return CONTROLLER + ":" + (i + 1);
+      if (lines.get(i).contains(code)) return path + ":" + (i + 1);
     }
     throw new AssertionError(code + " is not in " + CONTROLLER);
   }
