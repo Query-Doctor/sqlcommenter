@@ -19,17 +19,23 @@ pub const DB_DRIVER: &str = "sea-orm";
 /// # Ok(()) }
 /// ```
 ///
+/// When a request is in scope (see `sqlcommenter-axum` and `sqlcommenter-actix-web`), the
+/// comment also carries its `method` and `route`, read when `tag!` runs.
+///
 /// Expands to `&Tagged`, since sea-orm takes `&impl ConnectionTrait`: write
 /// `Entity::find().one(tag!(db))`. It works with a `&DatabaseConnection`, a
 /// `&DatabaseTransaction`, or anything else implementing `ConnectionTrait`.
 #[macro_export]
 macro_rules! tag {
     ($conn:expr) => {
-        &$crate::Tagged::new($conn, $crate::__private::caller_comment!($crate::DB_DRIVER))
+        &$crate::Tagged::new(
+            $conn,
+            $crate::__private::with_request($crate::__private::caller_comment!($crate::DB_DRIVER)),
+        )
     };
 }
 
 #[doc(hidden)]
 pub mod __private {
-    pub use sqlcommenter_core::caller_comment;
+    pub use sqlcommenter_core::{caller_comment, with_request};
 }

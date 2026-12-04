@@ -26,16 +26,19 @@ fn tag_statement(mut stmt: Statement, comment: &str) -> Statement {
 #[derive(Debug)]
 pub struct Tagged<'c, C> {
     conn: &'c C,
-    comment: &'static str,
+    comment: Cow<'static, str>,
 }
 
 impl<'c, C> Tagged<'c, C> {
-    pub fn new(conn: &'c C, comment: &'static str) -> Self {
-        Self { conn, comment }
+    pub fn new(conn: &'c C, comment: impl Into<Cow<'static, str>>) -> Self {
+        Self {
+            conn,
+            comment: comment.into(),
+        }
     }
 
-    pub fn comment(&self) -> &'static str {
-        self.comment
+    pub fn comment(&self) -> &str {
+        &self.comment
     }
 }
 
@@ -47,25 +50,25 @@ impl<C: ConnectionTrait> ConnectionTrait for Tagged<'_, C> {
 
     async fn execute_raw(&self, stmt: Statement) -> Result<ExecResult, DbErr> {
         self.conn
-            .execute_raw(tag_statement(stmt, self.comment))
+            .execute_raw(tag_statement(stmt, &self.comment))
             .await
     }
 
     async fn execute_unprepared(&self, sql: &str) -> Result<ExecResult, DbErr> {
         self.conn
-            .execute_unprepared(&tag_sql(sql, self.comment))
+            .execute_unprepared(&tag_sql(sql, &self.comment))
             .await
     }
 
     async fn query_one_raw(&self, stmt: Statement) -> Result<Option<QueryResult>, DbErr> {
         self.conn
-            .query_one_raw(tag_statement(stmt, self.comment))
+            .query_one_raw(tag_statement(stmt, &self.comment))
             .await
     }
 
     async fn query_all_raw(&self, stmt: Statement) -> Result<Vec<QueryResult>, DbErr> {
         self.conn
-            .query_all_raw(tag_statement(stmt, self.comment))
+            .query_all_raw(tag_statement(stmt, &self.comment))
             .await
     }
 
@@ -93,7 +96,7 @@ impl<C: sea_orm::StreamTrait> sea_orm::StreamTrait for Tagged<'_, C> {
         &'a self,
         stmt: Statement,
     ) -> Pin<Box<dyn Future<Output = Result<Self::Stream<'a>, DbErr>> + 'a + Send>> {
-        self.conn.stream_raw(tag_statement(stmt, self.comment))
+        self.conn.stream_raw(tag_statement(stmt, &self.comment))
     }
 }
 
@@ -121,7 +124,7 @@ impl<C: TransactionTrait> TransactionTrait for Tagged<'_, C> {
     async fn begin(&self) -> Result<Self::Transaction, DbErr> {
         Ok(TaggedTransaction::new(
             self.conn.begin().await?,
-            self.comment,
+            self.comment.clone(),
         ))
     }
 
@@ -134,7 +137,7 @@ impl<C: TransactionTrait> TransactionTrait for Tagged<'_, C> {
             .conn
             .begin_with_config(isolation_level, access_mode)
             .await?;
-        Ok(TaggedTransaction::new(txn, self.comment))
+        Ok(TaggedTransaction::new(txn, self.comment.clone()))
     }
 
     async fn begin_with_options(
@@ -142,7 +145,7 @@ impl<C: TransactionTrait> TransactionTrait for Tagged<'_, C> {
         options: TransactionOptions,
     ) -> Result<Self::Transaction, DbErr> {
         let txn = self.conn.begin_with_options(options).await?;
-        Ok(TaggedTransaction::new(txn, self.comment))
+        Ok(TaggedTransaction::new(txn, self.comment.clone()))
     }
 
     async fn transaction<F, T, E>(&self, callback: F) -> Result<T, TransactionError<E>>
@@ -189,16 +192,19 @@ impl<C: TransactionTrait> TransactionTrait for Tagged<'_, C> {
 #[derive(Debug)]
 pub struct TaggedTransaction<T> {
     inner: T,
-    comment: &'static str,
+    comment: Cow<'static, str>,
 }
 
 impl<T> TaggedTransaction<T> {
-    pub fn new(inner: T, comment: &'static str) -> Self {
-        Self { inner, comment }
+    pub fn new(inner: T, comment: impl Into<Cow<'static, str>>) -> Self {
+        Self {
+            inner,
+            comment: comment.into(),
+        }
     }
 
-    pub fn comment(&self) -> &'static str {
-        self.comment
+    pub fn comment(&self) -> &str {
+        &self.comment
     }
 
     pub fn into_inner(self) -> T {
@@ -214,25 +220,25 @@ impl<T: ConnectionTrait + Send> ConnectionTrait for TaggedTransaction<T> {
 
     async fn execute_raw(&self, stmt: Statement) -> Result<ExecResult, DbErr> {
         self.inner
-            .execute_raw(tag_statement(stmt, self.comment))
+            .execute_raw(tag_statement(stmt, &self.comment))
             .await
     }
 
     async fn execute_unprepared(&self, sql: &str) -> Result<ExecResult, DbErr> {
         self.inner
-            .execute_unprepared(&tag_sql(sql, self.comment))
+            .execute_unprepared(&tag_sql(sql, &self.comment))
             .await
     }
 
     async fn query_one_raw(&self, stmt: Statement) -> Result<Option<QueryResult>, DbErr> {
         self.inner
-            .query_one_raw(tag_statement(stmt, self.comment))
+            .query_one_raw(tag_statement(stmt, &self.comment))
             .await
     }
 
     async fn query_all_raw(&self, stmt: Statement) -> Result<Vec<QueryResult>, DbErr> {
         self.inner
-            .query_all_raw(tag_statement(stmt, self.comment))
+            .query_all_raw(tag_statement(stmt, &self.comment))
             .await
     }
 
@@ -260,7 +266,7 @@ impl<T: sea_orm::StreamTrait> sea_orm::StreamTrait for TaggedTransaction<T> {
         &'a self,
         stmt: Statement,
     ) -> Pin<Box<dyn Future<Output = Result<Self::Stream<'a>, DbErr>> + 'a + Send>> {
-        self.inner.stream_raw(tag_statement(stmt, self.comment))
+        self.inner.stream_raw(tag_statement(stmt, &self.comment))
     }
 }
 
@@ -285,7 +291,7 @@ where
     async fn begin(&self) -> Result<Self::Transaction, DbErr> {
         Ok(TaggedTransaction::new(
             self.inner.begin().await?,
-            self.comment,
+            self.comment.clone(),
         ))
     }
 
@@ -298,7 +304,7 @@ where
             .inner
             .begin_with_config(isolation_level, access_mode)
             .await?;
-        Ok(TaggedTransaction::new(txn, self.comment))
+        Ok(TaggedTransaction::new(txn, self.comment.clone()))
     }
 
     async fn begin_with_options(
@@ -306,7 +312,7 @@ where
         options: TransactionOptions,
     ) -> Result<Self::Transaction, DbErr> {
         let txn = self.inner.begin_with_options(options).await?;
-        Ok(TaggedTransaction::new(txn, self.comment))
+        Ok(TaggedTransaction::new(txn, self.comment.clone()))
     }
 
     async fn transaction<F, R, E>(&self, callback: F) -> Result<R, TransactionError<E>>
