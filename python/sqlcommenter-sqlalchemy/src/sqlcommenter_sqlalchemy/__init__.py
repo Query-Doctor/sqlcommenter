@@ -9,6 +9,7 @@ Each statement gets a SQLCommenter comment such as
 from sqlalchemy import event
 
 from ._caller import find_caller
+from ._request import request_tags
 from ._serialize import already_has_trailing_comment, append_comment, serialize_tags
 
 __all__ = ["instrument"]
@@ -42,6 +43,7 @@ def _tag(conn, cursor, statement, parameters, context, executemany):
         tags.append(("file", caller.file))
         if caller.func_name is not None:
             tags.append(("func_name", caller.func_name))
+    tags.extend(request_tags())
     comment = serialize_tags(tags)
     if _driver_formats_percent(conn.dialect, parameters, context):
         comment = comment.replace("%", "%%")
