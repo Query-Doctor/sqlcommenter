@@ -66,6 +66,29 @@ public class QueryTaggingContextTests
     }
 
     [Fact]
+    public void SetContext_NamesTheCallingTypeAndMethod()
+    {
+        using var scope = QueryTaggingContext.SetContext();
+        Assert.Equal("QueryTaggingContextTests.SetContext_NamesTheCallingTypeAndMethod", QueryTaggingContext.Current!.FuncName);
+    }
+
+    [Fact]
+    public async Task SetContext_NamesAnAsyncMethodAsWritten()
+    {
+        await Task.Yield();
+        using var scope = QueryTaggingContext.SetContext();
+        Assert.Equal("QueryTaggingContextTests.SetContext_NamesAnAsyncMethodAsWritten", QueryTaggingContext.Current!.FuncName);
+    }
+
+    [Fact]
+    public void SetContext_InALambdaNamesTheMethodHoldingIt()
+    {
+        Func<IDisposable> set = () => QueryTaggingContext.SetContext();
+        using var scope = set();
+        Assert.Equal("QueryTaggingContextTests.SetContext_InALambdaNamesTheMethodHoldingIt", QueryTaggingContext.Current!.FuncName);
+    }
+
+    [Fact]
     public void DoubleDispose_DoesNotThrow()
     {
         var scope = QueryTaggingContext.SetContext(action: "Test");

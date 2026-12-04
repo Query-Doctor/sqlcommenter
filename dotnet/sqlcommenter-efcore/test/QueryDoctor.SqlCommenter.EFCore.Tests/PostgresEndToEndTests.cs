@@ -86,6 +86,7 @@ public sealed class PostgresEndToEndTests : IDisposable
         var tags = ReadTags(text);
         Assert.Equal((ThisFile(), line), CallSite(tags["file"]));
         Assert.Matches(@":\d+:\d+$", tags["file"]);
+        Assert.Equal("PostgresEndToEndTests.AnAsyncLinqQueryTagsItsCallSite", tags["func_name"]);
         Assert.Equal("efcore", tags["db_driver"]);
     }
 
@@ -98,6 +99,19 @@ public sealed class PostgresEndToEndTests : IDisposable
         Assert.Equal(["a", "b"], names);
         var tags = ReadTags(Recorded("sqlc_ef_customer"));
         Assert.Equal((ThisFile(), line), CallSite(tags["file"]));
+        Assert.Equal("PostgresEndToEndTests.ASyncLinqQueryTagsItsCallSite", tags["func_name"]);
+    }
+
+    [PostgresFact]
+    public async Task AQueryInALambdaIsNamedAfterTheMethodHoldingIt()
+    {
+        var line = Line() + 1;
+        Func<Task<List<string>>> names = () => _db.Customers.Where(c => c.Name != "").Select(c => c.Name).ToListAsync();
+
+        Assert.Equal(2, (await names()).Count);
+        var tags = ReadTags(Recorded("sqlc_ef_customer"));
+        Assert.Equal((ThisFile(), line), CallSite(tags["file"]));
+        Assert.Equal("PostgresEndToEndTests.AQueryInALambdaIsNamedAfterTheMethodHoldingIt", tags["func_name"]);
     }
 
     [PostgresFact]
@@ -110,6 +124,7 @@ public sealed class PostgresEndToEndTests : IDisposable
         var (path, recordedLine) = CallSite(tags["file"]);
         Assert.EndsWith("/example/Shop/CustomerQueries.cs", path);
         Assert.Equal(line, recordedLine);
+        Assert.Equal("CustomerQueries.NamesAsync", tags["func_name"]);
         _output.WriteLine("app file tag: " + tags["file"]);
     }
 
