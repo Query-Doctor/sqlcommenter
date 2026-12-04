@@ -4,11 +4,13 @@ For Query Doctor packages, see:
 - [sqlcommenter-drizzle](./packages/sqlcommenter-drizzle/README.md)
 - [sqlcommenter-typeorm](./packages/sqlcommenter-typeorm/README.md)
 - [sqlcommenter-mikroorm](./packages/sqlcommenter-mikroorm/README.md)
+- [sqlcommenter-knex](./packages/sqlcommenter-knex/README.md)
+- [sqlcommenter-sequelize](./packages/sqlcommenter-sequelize/README.md)
 
 sqlcommenter is a suite of plugins/middleware/wrappers to augment SQL statements from ORMs/Querybuilders
 with comments that can be used later to correlate user code with SQL statements.
 
-It supports Node v6 and above to use ES6 features.
+It supports Node 20 and above.
 
 ### Supported frameworks:
 
