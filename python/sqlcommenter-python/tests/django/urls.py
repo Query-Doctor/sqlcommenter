@@ -23,4 +23,6 @@ urlpatterns = [
     path('path/', views.home, name='some-path'),
     path('other/', views.home_other_db, name='some-other-db-path'),
     path('app-urls/', include('tests.django.app_urls')),
+    path('books/', views.book_titles, name='book-titles'),
+    path('books/count/', views.book_count, name='book-count'),
 ]

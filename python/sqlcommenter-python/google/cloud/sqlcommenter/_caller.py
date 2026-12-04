@@ -1,4 +1,5 @@
 """Finds the application code that issued a statement."""
+import asyncio
 import functools
 import importlib.util
 import itertools
@@ -33,6 +34,11 @@ def _package_dir(name: str) -> Optional[str]:
 _LIBRARIES = ("django", "flask", "werkzeug", "fastapi", "starlette", "psycopg", "psycopg2")
 _LIBRARY_DIRS = tuple(d for d in map(_package_dir, _LIBRARIES) if d is not None)
 _OWN_DIR = _dir(__file__)
+_ASGIREF_DIR = _package_dir("asgiref")
+# Django's async ORM (`await Book.objects.aget()`) runs the query through
+# asgiref's sync_to_async on a worker thread, whose stack holds only asgiref,
+# Django and the standard library.
+_ASGIREF_SYNC = os.path.join(_ASGIREF_DIR, "sync.py") if _ASGIREF_DIR else None
 _STDLIB_DIRS = tuple(
     {
         os.path.join(os.path.abspath(sysconfig.get_paths()[key]), "")
@@ -73,10 +79,57 @@ def _is_entry_script(frame: FrameType) -> bool:
     )
 
 
+def _is_asgiref_sync(frame: FrameType, name: str) -> bool:
+    return frame.f_code.co_name == name and os.path.abspath(frame.f_code.co_filename) == _ASGIREF_SYNC
+
+
+def _coroutine_frames(coro) -> list:
+    """The frames of `coro` and of each coroutine it awaits, outermost first."""
+    frames = []
+    while coro is not None:
+        frame = getattr(coro, "cr_frame", None) or getattr(coro, "gi_frame", None)
+        if frame is None:
+            break
+        frames.append(frame)
+        coro = getattr(coro, "cr_await", None) or getattr(coro, "gi_yieldfrom", None)
+    return frames
+
+
+def _awaiting_frames(thread_handler: FrameType) -> Iterator[FrameType]:
+    """The frames of the coroutine that awaits this sync_to_async call, innermost first.
+
+    SyncToAsync.__call__ hands its `child` (the sync function with its
+    arguments bound) to thread_handler on the worker thread, then awaits the
+    result on the event loop. The task whose await chain holds the __call__
+    frame with that same `child` is the one waiting for this query.
+    """
+    local_vars = thread_handler.f_locals
+    loop, args = local_vars.get("loop"), local_vars.get("args")
+    if loop is None or not args:
+        return
+    child = args[-1]
+    try:
+        tasks = asyncio.all_tasks(loop)
+    except RuntimeError:
+        return
+    for task in tasks:
+        chain = _coroutine_frames(task.get_coro())
+        for index, frame in enumerate(chain):
+            if _is_asgiref_sync(frame, "__call__") and frame.f_locals.get("child") is child:
+                yield from reversed(chain[:index])
+                return
+
+
 def _frames(start: Optional[FrameType]) -> Iterator[FrameType]:
     frame = start
     while frame is not None:
         yield frame
+        # The coroutine awaiting sync_to_async called this thread's frames above
+        # thread_handler, so its frames come next. Below thread_handler is
+        # either a worker thread's loop or, under async_to_sync, the sync code
+        # that started the event loop.
+        if _ASGIREF_SYNC and _is_asgiref_sync(frame, "thread_handler"):
+            yield from _awaiting_frames(frame)
         frame = frame.f_back
 
 

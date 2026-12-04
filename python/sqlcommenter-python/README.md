@@ -28,22 +28,45 @@ parameters), every `%` in the comment is sent as `%%`, so the database stores it
 
 ### Django
 
-Add the provided Django middleware to your Django project's settings. All queries executed within the standard request→response cycle will have the SQL comment prepended to them.
+Django 5.2 and 6.x. Add the app, which tags every query Django sends, and the middleware, which
+adds the request's view, route and HTTP method:
 
 ```python
+INSTALLED_APPS = [
+    ...
+    'google.cloud.sqlcommenter.django',
+]
+
 MIDDLEWARE = [
-  'google.cloud.sqlcommenter.django.middleware.SqlCommenter',
-  ...
+    'google.cloud.sqlcommenter.django.middleware.SqlCommenter',
+    ...
 ]
 ```
 
-which when viewed say on Postgresql logs, produces
-```shell
-2019-05-28 11:54:50.780 PDT [64128] LOG:  statement: INSERT INTO "polls_question"
-("question_text", "pub_date") VALUES
-('Wassup?', '2019-05-28T18:54:50.767481+00:00'::timestamptz) RETURNING
-"polls_question"."id"/*controller='index',framework='django%3A5.2.20',route='polls%2F'*/
+A view at line 8 of `/srv/shop/catalog/views.py` that touches `book.author` for each book sends
+one query for the books, then one per book for its author. Postgres stores the author query as:
+
+```sql
+SELECT "catalog_author"."id", "catalog_author"."name" FROM "catalog_author" WHERE "catalog_author"."id" = $1 LIMIT $2/*controller='books',file='%2Fsrv%2Fshop%2Fcatalog%2Fviews.py%3A8%3A34',framework='django%3A6.1.4',func_name='books',method='GET',route='books%2F'*/
 ```
+
+- `file` is the path, line and column of the first stack frame that is your code; columns need
+  Python 3.11. Frames from Django, this package, the standard library, anything under
+  `site-packages` or `dist-packages`, the interpreter's scripts directory (`gunicorn`, `celery`,
+  `django-admin`) and `manage.py` run as a script are skipped, so a query Django issues on its
+  own, such as `manage.py migrate` or the session save after a view returns, has no `file`. A
+  lazy-loaded relation names the line that touched it.
+- `func_name` is the qualified name of the function holding that frame, or its bare name before
+  Python 3.11. Omitted at module level, in lambdas, and in comprehensions before Python 3.12.
+- Outside a request (management commands, Celery tasks, scripts that call `django.setup()`) the
+  query carries `file`, `func_name` and `framework`, but no `controller`, `route` or `method`.
+- The async ORM (`await Book.objects.aget(...)`) names the line that awaited it. `async for`
+  over a queryset has no `file`: the async generator it awaits exposes no frame to follow.
+
+Without the app, the middleware installs the wrapper when Django loads it to serve requests, so
+requests are tagged, but a management command, which never loads middleware, sends its queries
+untagged.
+
 If you want the OpenTelemetry attributes included, you must set the
 ``SQLCOMMENTER_WITH_OPENTELEMETRY`` setting to ``True``.
 
@@ -100,6 +123,8 @@ With Django, each option translates to a Django setting by uppercasing it and pr
 | `with_framework`          |  :heavy_check_mark:  | [Django version](https://docs.djangoproject.com/en/stable/releases/)                                                                                                         | [Flask version](http://flask.pocoo.org/)                                                                                                                                     |
 | `with_controller`         |  :heavy_check_mark:  | [Django view](https://docs.djangoproject.com/en/stable/ref/urlresolvers/#django.urls.ResolverMatch.view_name)                                                                | [Flask endpoint](http://flask.pocoo.org/docs/1.0/api/#flask.Flask.endpoint)                                                                                                  |
 | `with_route`              |  :heavy_check_mark:  | [Django route](https://docs.djangoproject.com/en/stable/ref/urlresolvers/#django.urls.ResolverMatch.route)                                                                   | [Flask route](http://flask.pocoo.org/docs/1.0/api/#flask.Flask.route)                                                                                                        |
+| `with_method`             |  :heavy_check_mark:  | HTTP method, such as `GET`                                                                                                                                                   |                                                                                                                                                                              |
+| `with_file`               |  :heavy_check_mark:  | `file` and `func_name`: the line of your code that sent the query                                                                                                          |                                                                                                                                                                              |                                                         |
 | `with_app_name `          |                      | [Django app name](https://docs.djangoproject.com/en/stable/ref/urlresolvers/#django.urls.ResolverMatch.app_name)                                                             |                                                                                                                                                                              |
 | `with_opentelemetry`      |                      | [W3C TraceContext.Traceparent](https://www.w3.org/TR/trace-context/#traceparent-field), [W3C TraceContext.Tracestate](https://www.w3.org/TR/trace-context/#tracestate-field) | [[1]](#1-opentelemetry)[[2]](#2-traceparent/tracestate) |
 | `with_db_driver`          |                      | [Django DB engine](https://docs.djangoproject.com/en/stable/ref/settings/#engine)                                                                                            | [psycopg2 version](http://initd.org/psycopg/docs/)                                                                                                                           |
