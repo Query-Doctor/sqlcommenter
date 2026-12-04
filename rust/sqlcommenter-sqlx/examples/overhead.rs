@@ -3,10 +3,12 @@
 //! The call site's file, line and function are known at compile time, so "finding the
 //! caller" costs nothing at run time. What remains is building the comment (once per call
 //! site with the static cache, every call without it) and appending it to the SQL text.
+//! During a request, the request's keys are added to a copy of the cached comment.
 
 use std::hint::black_box;
 use std::time::Instant;
 
+use sqlcommenter_axum::RequestKeys;
 use sqlcommenter_sqlx::{__private, caller_comment, tag_sql};
 use sqlx::SqlStr;
 
@@ -41,7 +43,18 @@ fn load_user() {
     });
     let comment = caller_comment!();
     measure("append comment to the SQL text (tag_sql)", || {
-        black_box(tag_sql(black_box(SqlStr::from_static(SQL)), comment));
+        black_box(tag_sql(black_box(SqlStr::from_static(SQL)), &comment));
+    });
+    measure("request keys, built once per request", || {
+        black_box(RequestKeys::new(
+            black_box("GET"),
+            Some(black_box("/users/{id}")),
+        ));
+    });
+    RequestKeys::new("GET", Some("/users/{id}")).sync_scope(|| {
+        measure("comment, in a request (caller_comment!)", || {
+            black_box(caller_comment!());
+        });
     });
 }
 

@@ -14,16 +14,19 @@ use sqlx::{
 #[derive(Debug)]
 pub struct Tagged<E> {
     inner: E,
-    comment: &'static str,
+    comment: Cow<'static, str>,
 }
 
 impl<E> Tagged<E> {
-    pub fn new(inner: E, comment: &'static str) -> Self {
-        Self { inner, comment }
+    pub fn new(inner: E, comment: impl Into<Cow<'static, str>>) -> Self {
+        Self {
+            inner,
+            comment: comment.into(),
+        }
     }
 
-    pub fn comment(&self) -> &'static str {
-        self.comment
+    pub fn comment(&self) -> &str {
+        &self.comment
     }
 }
 
@@ -40,12 +43,12 @@ pub fn tag_sql(sql: SqlStr, comment: &str) -> SqlStr {
 /// A query whose SQL text gets the comment; arguments, statement and persistence pass through.
 struct TaggedQuery<Q> {
     inner: Q,
-    comment: &'static str,
+    comment: Cow<'static, str>,
 }
 
 impl<'q, DB: Database, Q: Execute<'q, DB>> Execute<'q, DB> for TaggedQuery<Q> {
     fn sql(self) -> SqlStr {
-        tag_sql(self.inner.sql(), self.comment)
+        tag_sql(self.inner.sql(), &self.comment)
     }
 
     fn statement(&self) -> Option<&DB::Statement> {
@@ -177,7 +180,7 @@ impl<'c, E: Executor<'c>> Executor<'c> for Tagged<E> {
         'c: 'e,
     {
         self.inner
-            .prepare_with(tag_sql(sql, self.comment), parameters)
+            .prepare_with(tag_sql(sql, &self.comment), parameters)
     }
 
     // `describe` exists only with sqlx's `macros` feature, which this crate always enables
@@ -187,7 +190,7 @@ impl<'c, E: Executor<'c>> Executor<'c> for Tagged<E> {
     where
         'c: 'e,
     {
-        self.inner.describe(tag_sql(sql, self.comment))
+        self.inner.describe(tag_sql(sql, &self.comment))
     }
 }
 

@@ -7,20 +7,25 @@ pub use executor::{Tagged, tag_sql};
 /// The `db_driver` value every comment carries.
 pub const DB_DRIVER: &str = "sqlx";
 
-/// The comment for this call site: `/*db_driver='sqlx',file='…',func_name='…'*/`.
+/// The comment for this call site: `/*db_driver='sqlx',file='…',func_name='…'*/`, plus
+/// `method` and `route` when a request is in scope (see `sqlcommenter-axum` and
+/// `sqlcommenter-actix-web`).
 ///
 /// `file` is `file!():line!():column!()` of the macro call. `func_name` is the function
-/// that contains the call (see the crate README for the format). The comment is built once
-/// per call site and cached in a static, so every call from the same place returns the
-/// same `&'static str`.
+/// that contains the call (see the crate README for the format). The call site's part is
+/// built once and cached in a static, and returned borrowed outside a request; the request's
+/// keys are added to an owned copy of it.
 #[macro_export]
 macro_rules! caller_comment {
     () => {
-        $crate::__private::sqlcommenter_core::caller_comment!($crate::DB_DRIVER)
+        $crate::__private::sqlcommenter_core::with_request(
+            $crate::__private::sqlcommenter_core::caller_comment!($crate::DB_DRIVER),
+        )
     };
 }
 
-/// Wraps an executor so every statement it runs carries this call site's comment.
+/// Wraps an executor so every statement it runs carries this call site's comment, with the
+/// `method` and `route` of the request in scope when `tag!` is evaluated.
 ///
 /// ```no_run
 /// # async fn load_user(pool: &sqlx::PgPool) -> Result<(), sqlx::Error> {

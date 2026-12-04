@@ -28,11 +28,15 @@ async fn load_user(pool: &sqlx::PgPool, id: i64) -> sqlx::Result<String> {
 
 The comment is built once per call site and cached.
 
+## Route and method
+
+With `sqlcommenter-axum` or `sqlcommenter-actix-web`, statements sent during a request also carry its `method` and `route` pattern, read when `tag!` runs. Spawned tasks need `carry`; see those READMEs.
+
 ## Known limits
 
 - `func_name` comes from `std::any::type_name`, whose output Rust does not guarantee across compiler versions.
 - A helper that wraps `tag!` tags itself, not its callers.
 - Statements that already end in a comment are left unchanged.
 - In a multi-statement `raw_sql`, only the last statement carries the comment.
-- sqlx caches 100 prepared statements per connection, keyed by text. Every call site adds its own text, so one query used from many places fills the cache faster.
+- sqlx caches 100 prepared statements per connection, keyed by text. Every call site adds its own text, and every route that reaches it another, so one query used from many places fills the cache faster.
 - Enables sqlx's `macros` feature: `Executor::describe` exists only with it.

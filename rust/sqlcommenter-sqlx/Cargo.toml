@@ -16,6 +16,12 @@ futures-core = { version = "0.3.32", default-features = false }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+# Real axum and actix-web handlers for the request-key tests.
+sqlcommenter-axum = { path = "../sqlcommenter-axum" }
+sqlcommenter-actix-web = { path = "../sqlcommenter-actix-web" }
+axum = { version = "0.8.9", default-features = false, features = ["matched-path", "tokio"] }
+actix-web = { version = "4.14", default-features = false, features = ["macros"] }
+tower = { version = "0.5.3", features = ["util"] }
 
 [features]
 # Builds the `sqlx::query!` test, which needs DATABASE_URL at compile time.
