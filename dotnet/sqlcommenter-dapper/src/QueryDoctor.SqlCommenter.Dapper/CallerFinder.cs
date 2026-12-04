@@ -10,7 +10,7 @@ internal static partial class CallerFinder
 {
     /// <summary>
     /// <c>File</c> is the source path, <c>:line</c> and <c>:column</c>, null without debug symbols.
-    /// <c>FuncName</c> is <c>SimpleClassName.Method</c>, null in a lambda and at the top level.
+    /// <c>FuncName</c> is <c>SimpleClassName.Method</c>, null at the top level.
     /// </summary>
     internal sealed record Caller(string? File, string? FuncName);
 
@@ -71,7 +71,8 @@ internal static partial class CallerFinder
     /// The method as written in source, from the names the C# compiler emits: an async or
     /// iterator method runs in <c>Outer+&lt;Method&gt;d__N.MoveNext</c>, a local function is
     /// <c>&lt;Method&gt;g__Local|N_N</c>, a lambda is <c>&lt;Method&gt;b__N_N</c> and top-level
-    /// statements are <c>&lt;Main&gt;$</c>. The last two have no name to search for, so they get none.
+    /// statements are <c>&lt;Main&gt;$</c>. A lambda is named after the method holding it, as SPEC.md
+    /// 2.2 asks; top-level statements have no name, so they get none.
     /// </summary>
     public static string? FuncName(string type, string method)
     {
@@ -84,19 +85,24 @@ internal static partial class CallerFinder
             types.RemoveAt(types.Count - 1);
         }
 
-        var localFunction = LocalFunctionPattern().Match(name);
-        if (localFunction.Success)
-        {
-            name = localFunction.Groups[1].Value;
-        }
-        else if (name.StartsWith('<'))
-        {
-            return null;
-        }
+        var source = SourceName(name);
+        if (source is null) return null;
 
         // `<>c` and `<>c__DisplayClass2_0` hold lambdas; `Repository`1` is generic.
         var classes = types.Where(t => !t.StartsWith('<')).Select(t => t.Split('`')[0]).ToList();
-        return classes.Count == 0 ? name : string.Join(".", classes) + "." + name;
+        return classes.Count == 0 ? source : string.Join(".", classes) + "." + source;
+    }
+
+    private static string? SourceName(string name)
+    {
+        while (true)
+        {
+            var localFunction = LocalFunctionPattern().Match(name);
+            if (localFunction.Success) return localFunction.Groups[1].Value;
+            var lambda = LambdaPattern().Match(name);
+            if (!lambda.Success) return name.StartsWith('<') ? null : name;
+            name = lambda.Groups[1].Value;
+        }
     }
 
     [GeneratedRegex(@"^<(.+)>d(__\d+)?$")]
@@ -104,6 +110,9 @@ internal static partial class CallerFinder
 
     [GeneratedRegex(@"^<.*>g__([^|]+)\|")]
     private static partial Regex LocalFunctionPattern();
+
+    [GeneratedRegex(@"^<(.+)>b__[0-9_]+$")]
+    private static partial Regex LambdaPattern();
 
     private static Frame ToFrame(StackFrame frame)
     {

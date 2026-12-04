@@ -92,12 +92,14 @@ public class CallerFinderTests
     [InlineData("Repository`1", "List", "Repository.List")]
     [InlineData("Repository`1+<ListAsync>d__1", "MoveNext", "Repository.ListAsync")]
     [InlineData("Outer+Inner", "Run", "Outer.Inner.Run")]
-    [InlineData("OrderQueries", "<List>b__2_0", null)]
-    [InlineData("OrderQueries+<>c", "<List>b__2_0", null)]
-    [InlineData("OrderQueries+<>c__DisplayClass2_0", "<List>b__0", null)]
-    [InlineData("OrderQueries+<>c+<<List>b__2_0>d", "MoveNext", null)]
+    [InlineData("OrderQueries", "<List>b__2_0", "OrderQueries.List")]
+    [InlineData("OrderQueries+<>c", "<List>b__2_0", "OrderQueries.List")]
+    [InlineData("OrderQueries+<>c__DisplayClass2_0", "<List>b__0", "OrderQueries.List")]
+    [InlineData("OrderQueries+<>c+<<List>b__2_0>d", "MoveNext", "OrderQueries.List")]
+    [InlineData("OrderQueries+<>c__DisplayClass2_0", "<<List>b__0>g__Load|1", "OrderQueries.Load")]
     [InlineData("Program", "<Main>$", null)]
     [InlineData("Program+<<Main>$>d__0", "MoveNext", null)]
+    [InlineData("Program+<>c", "<<Main>$>b__0_0", null)]
     public void NamesTheMethodAsWritten(string type, string method, string? expected)
     {
         Assert.Equal(expected, CallerFinder.FuncName(type, method));
@@ -123,6 +125,15 @@ public class CallerFinderTests
 
         Assert.StartsWith(CurrentFile() + ":" + line + ":", caller?.File);
         Assert.Equal("CallerFinderTests.FindsTheLineInAnAsyncMethodAfterItResumed", caller?.FuncName);
+    }
+
+    [Fact]
+    public void NamesALambdaAfterTheMethodHoldingItOnTheRealStack()
+    {
+        // SPEC.md 2.2: a closure is named after the function that holds it.
+        Func<CallerFinder.Caller?> find = () => CallerFinder.Find();
+
+        Assert.Equal("CallerFinderTests.NamesALambdaAfterTheMethodHoldingItOnTheRealStack", find()?.FuncName);
     }
 
     private static int CurrentLine([CallerLineNumber] int line = 0) => line;
