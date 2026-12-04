@@ -1,0 +1,66 @@
+name: PHP Eloquent Tests
+
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - php/sqlcommenter-eloquent/**
+      - .github/workflows/php-eloquent-tests.yaml
+  pull_request:
+    paths:
+      - php/sqlcommenter-eloquent/**
+      - .github/workflows/php-eloquent-tests.yaml
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        # The lowest and highest PHP each supported Laravel major is tested on here.
+        include:
+          - { php: "8.2", laravel: "12" }
+          - { php: "8.4", laravel: "12" }
+          - { php: "8.3", laravel: "13" }
+          - { php: "8.4", laravel: "13" }
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: pw
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      SQLCOMMENTER_PG: postgres:pw@localhost:5432/postgres
+    defaults:
+      run:
+        working-directory: ./php/sqlcommenter-eloquent
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: pdo_pgsql
+          coverage: none
+      # Service containers take no command line, so pg_stat_statements is loaded with ALTER SYSTEM and a restart.
+      - run: |
+          docker exec ${{ job.services.postgres.id }} psql -U postgres -c "ALTER SYSTEM SET shared_preload_libraries = 'pg_stat_statements'"
+          docker restart ${{ job.services.postgres.id }}
+          until docker exec ${{ job.services.postgres.id }} pg_isready -U postgres; do sleep 1; done
+          docker exec ${{ job.services.postgres.id }} psql -U postgres -c "CREATE EXTENSION pg_stat_statements"
+      - id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: composer-${{ matrix.php }}-${{ matrix.laravel }}-${{ hashFiles('php/sqlcommenter-eloquent/composer.json') }}
+          restore-keys: composer-${{ matrix.php }}-${{ matrix.laravel }}-
+      - run: composer require --no-interaction --no-update "illuminate/database:^${{ matrix.laravel }}.0" "illuminate/support:^${{ matrix.laravel }}.0"
+      - run: composer update --no-interaction --no-progress
+      - run: vendor/bin/phpunit
