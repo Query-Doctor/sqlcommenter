@@ -1,7 +1,10 @@
 //! Tags sqlx queries with a SQLCommenter comment naming the file and function that issued them.
 
 mod caller;
+mod executor;
 mod serialize;
+
+pub use executor::{Tagged, tag_sql};
 
 /// The `db_driver` value every comment carries.
 pub const DB_DRIVER: &str = "sqlx";
@@ -29,6 +32,26 @@ macro_rules! caller_comment {
             })
             .as_str()
     }};
+}
+
+/// Wraps an executor so every statement it runs carries this call site's comment.
+///
+/// ```no_run
+/// # async fn load_user(pool: &sqlx::PgPool) -> Result<(), sqlx::Error> {
+/// use sqlcommenter_sqlx::tag;
+/// let row = sqlx::query("select id from users where id = $1")
+///     .bind(1_i64)
+///     .fetch_one(tag!(pool))
+///     .await?;
+/// # Ok(()) }
+/// ```
+///
+/// Works with `&Pool<Postgres>`, `&mut PgConnection` and a transaction (`tag!(&mut *tx)`).
+#[macro_export]
+macro_rules! tag {
+    ($executor:expr) => {
+        $crate::Tagged::new($executor, $crate::caller_comment!())
+    };
 }
 
 #[doc(hidden)]

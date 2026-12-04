@@ -7,7 +7,11 @@ license = "Apache-2.0"
 description = "Tag sqlx queries with the file and function that issued them, as a SQLCommenter comment"
 
 [dependencies]
-sqlx = { version = "0.9.1", default-features = false, features = ["postgres", "runtime-tokio"] }
+# `macros` is required, not optional: it is the only sqlx feature that turns on
+# `Executor::describe` (sqlx-core's `offline`) for every enabled backend. Without it here, an
+# app that enables `macros` would see a trait method this crate does not implement.
+sqlx = { version = "0.9.1", default-features = false, features = ["postgres", "runtime-tokio", "macros"] }
+futures-core = { version = "0.3.32", default-features = false }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
