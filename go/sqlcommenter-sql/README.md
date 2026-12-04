@@ -24,6 +24,8 @@ db, err := sqlcommenter.Open("pgx", dsn)
 // or: sql.OpenDB(sqlcommenter.WrapConnector(connector))
 ```
 
+For pgx used directly, see [pgxcommenter](pgxcommenter/README.md).
+
 ## Tags
 
 - `file`: `path:line` of the call, relative to the main module root (not the repository root, if they differ); otherwise absolute.
@@ -35,7 +37,7 @@ Frames from the standard library, `database/sql`, GORM (`gorm.io/`), this packag
 ## Limits
 
 - `DB.Prepare` statements are prepared again on each other connection they run on (`Tx.Stmt` too), naming the triggering call.
-- With no application frame on the stack, only `db_driver` is written.
+- With no application frame, only `db_driver` is written.
 - Other query builders get named unless skipped.
 - GORM's `PrepareStmt: true` tags correctly, but a second call site sending identical SQL reuses the first site's statement and tag.
 - `sql.Conn.Raw` hands you the wrapper; assert `interface{ Unwrap() driver.Conn }` to reach the driver's conn.
