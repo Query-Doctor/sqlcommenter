@@ -1,0 +1,14 @@
+[package]
+name = "shop"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+sqlcommenter-sea-orm = { path = ".." }
+sea-orm = { version = "2.0.4", default-features = false, features = ["macros", "sqlx-postgres", "runtime-tokio"] }
+futures-util = { version = "0.3", default-features = false }
+tokio = { version = "1", features = ["rt"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
