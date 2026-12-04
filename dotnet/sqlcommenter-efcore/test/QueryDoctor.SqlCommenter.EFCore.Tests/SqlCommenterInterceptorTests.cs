@@ -85,6 +85,21 @@ public class SqlCommenterInterceptorTests
         Assert.Equal("SELECT 1 */", command.CommandText);
     }
 
+    [Theory]
+    [InlineData("SELECT 1;", "SELECT 1 /*action='Test',db_driver='efcore'*/;")]
+    [InlineData("INSERT INTO t VALUES (1) RETURNING id;\n", "INSERT INTO t VALUES (1) RETURNING id /*action='Test',db_driver='efcore'*/;")]
+    [InlineData("SELECT 1", "SELECT 1 /*action='Test',db_driver='efcore'*/")]
+    public void TheCommentGoesBeforeATrailingSemicolon(string sql, string expected)
+    {
+        // Postgres records a statement without a comment that follows its `;`.
+        var interceptor = new SqlCommenterInterceptor(new SqlCommenterOptions { EnableStackInspection = false, IncludeFrameworkVersion = false });
+        var command = CreateMockCommand(sql);
+        QueryTaggingContext.Current = new QueryTagInfo { Action = "Test" };
+        try { interceptor.ReaderExecuting(command, null!, default); }
+        finally { QueryTaggingContext.Current = null; }
+        Assert.Equal(expected, command.CommandText);
+    }
+
     [Fact]
     public void PreservesOriginalSql()
     {

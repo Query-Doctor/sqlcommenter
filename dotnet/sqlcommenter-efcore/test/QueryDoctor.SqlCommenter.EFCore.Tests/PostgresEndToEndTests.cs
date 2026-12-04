@@ -115,6 +115,20 @@ public sealed class PostgresEndToEndTests : IDisposable
     }
 
     [PostgresFact]
+    public async Task RawSqlEndingInASemicolonKeepsTheComment()
+    {
+        var line = Line() + 1;
+        var updated = await _db.Database.ExecuteSqlRawAsync("UPDATE sqlc_ef_customer SET name = name WHERE id = {0};", 2);
+
+        Assert.Equal(1, updated);
+        var text = Recorded("UPDATE sqlc_ef_customer");
+        _output.WriteLine("raw SQL stored: " + text);
+        var tags = ReadTags(text);
+        Assert.Equal((ThisFile(), line), CallSite(tags["file"]));
+        Assert.Equal("PostgresEndToEndTests.RawSqlEndingInASemicolonKeepsTheComment", tags["func_name"]);
+    }
+
+    [PostgresFact]
     public async Task AppCodeInAnotherAssemblyIsTheCallSite()
     {
         var (names, line) = await CustomerQueries.NamesAsync(_db);
