@@ -1,0 +1,17 @@
+[package]
+name = "sqlcommenter-actix-web"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.94"
+license = "Apache-2.0"
+description = "Add an actix-web request's route and method to the SQLCommenter comment of every statement it sends"
+
+[dependencies]
+sqlcommenter-core = { path = "../sqlcommenter-core", features = ["tokio"] }
+# Tested with 4.21. From 4.14, `match_pattern` after routing names the resource a guard chose.
+actix-web = { version = "4.14", default-features = false }
+
+[dev-dependencies]
+actix-web = { version = "4.14", default-features = false, features = ["macros"] }
+tokio = { version = "1", features = ["rt"] }
+actix-http = "3"
