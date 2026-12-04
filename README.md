@@ -22,6 +22,7 @@ Contains all the various `sqlcommenter-*` implementations.
   - [X] [TypeORM](nodejs/sqlcommenter-nodejs/packages/sqlcommenter-typeorm/README.md)
   - [X] [MikroORM](nodejs/sqlcommenter-nodejs/packages/sqlcommenter-mikroorm/README.md)
 - [X] Php
-  - [X] [Laravel](php/sqlcommenter-php/packages/sqlcommenter-laravel)
+  - [X] [Laravel (Eloquent)](php/sqlcommenter-eloquent/README.md)
+  - [X] [Doctrine](php/sqlcommenter-doctrine/README.md)
 - [X] .NET
   - [X] [EF Core](dotnet/sqlcommenter-efcore/README.md)
