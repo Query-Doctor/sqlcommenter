@@ -15,11 +15,40 @@
 const {hasTrailingComment, appendComment, serializeKeyOrValue} = require('./util');
 const provider = require('./provider');
 const hook = require('./hooks');
+const {traceCaller} = require('./caller');
 
 const defaultFields = {
     'route': true,
     'tracestate': false,
     'traceparent': false,
+};
+
+// file and func_name name the app code that sent the statement. They are sent
+// unless `include` sets them to false: an include map written before they existed
+// would otherwise drop them.
+const callerFields = ['file', 'func_name'];
+
+const callerFieldIncluded = (include, key) => !(include && include[key] === false);
+
+/**
+ * Adds file and func_name for the app code that sent the statement, when that
+ * code is in view and the fields are included.
+ */
+const attachCaller = (include, comments) => {
+    if (!callerFields.some((key) => callerFieldIncluded(include, key)))
+        return;
+    let caller;
+    try {
+        caller = traceCaller();
+    } catch (err) {
+        // Never let finding the caller break the query.
+        return;
+    }
+    if (!caller)
+        return;
+    comments.file = caller.file;
+    if (caller.symbol)
+        comments.func_name = caller.symbol;
 };
 
 /**
@@ -62,12 +91,17 @@ exports.wrapSequelize = (sequelize, include={}, options={}) => {
             }
         }
 
+        attachCaller(include, comments);
+
         // Add trace context to comments, depending on the provider.
         provider.attachComments(options.TraceProvider, comments);
     
         // Filter out keys whose values are undefined or aren't to be included by default.
         const filtering = typeof include === 'object' && include && Object.keys(include).length > 0; 
         const keys = Object.keys(comments).filter((key) => {
+            if (callerFields.includes(key))
+                return callerFieldIncluded(include, key) && comments[key];
+
             /* c8 ignore next 6 */
             if (!filtering)
                 return defaultFields[key] && comments[key];

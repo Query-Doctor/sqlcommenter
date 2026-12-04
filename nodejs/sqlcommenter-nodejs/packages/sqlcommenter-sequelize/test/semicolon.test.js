@@ -22,7 +22,7 @@ describe("A statement ending in ';'", () => {
     };
 
     before(() => {
-        wrapSequelize(fakeSequelize, { db_driver: true });
+        wrapSequelize(fakeSequelize, { file: false, func_name: false, db_driver: true });
     });
 
     it("gets the comment before the ';'", async () => {
