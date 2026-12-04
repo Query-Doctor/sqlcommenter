@@ -1,0 +1,16 @@
+[package]
+name = "sqlcommenter-diesel"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.94"
+license = "Apache-2.0"
+description = "Tag diesel and diesel-async queries with the file and function that issued them, as a SQLCommenter comment"
+
+[dependencies]
+sqlcommenter-core = { path = "../sqlcommenter-core" }
+diesel = { version = "2.4.1", default-features = false }
+
+[dev-dependencies]
+diesel = { version = "2.4.1", default-features = false, features = ["postgres"] }
+diesel-async = { version = "0.10.1", features = ["postgres"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
