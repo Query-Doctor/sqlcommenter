@@ -8,7 +8,7 @@
 
     <!-- NuGet package metadata -->
     <PackageId>QueryDoctor.SqlCommenter.EFCore</PackageId>
-    <Version>8.0.0</Version>
+    <Version>8.1.0</Version>
     <Authors>Query Doctor</Authors>
     <Company>Query Doctor</Company>
     <Description>EF Core interceptor that appends SQLCommenter-formatted comments to SQL queries for query attribution and observability.</Description>
