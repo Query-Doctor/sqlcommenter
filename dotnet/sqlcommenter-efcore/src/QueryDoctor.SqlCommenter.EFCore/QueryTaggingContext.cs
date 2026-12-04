@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 
 namespace QueryDoctor.SqlCommenter.EFCore;
@@ -30,6 +31,7 @@ public static class QueryTaggingContext
     /// <param name="lineNumber">Automatically captured source line number.</param>
     /// <param name="memberName">Automatically captured calling member name.</param>
     /// <returns>An <see cref="IDisposable"/> that restores the previous context when disposed.</returns>
+    [MethodImpl(MethodImplOptions.NoInlining)] // so that the frame above this one is the caller's
     public static IDisposable SetContext(
         string? action = null,
         string? controller = null,
@@ -43,6 +45,8 @@ public static class QueryTaggingContext
             FilePath = filePath,
             LineNumber = lineNumber,
             MemberName = memberName,
+            // [CallerMemberName] gives no type, so the type comes from the calling frame.
+            FuncName = CallerFinder.FuncName(new StackFrame(1, false).GetMethod(), memberName),
             Action = action,
             Controller = controller
         };

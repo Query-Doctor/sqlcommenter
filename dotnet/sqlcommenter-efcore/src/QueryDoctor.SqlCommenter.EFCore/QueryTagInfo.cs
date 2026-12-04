@@ -16,8 +16,17 @@ public sealed class QueryTagInfo
     /// <summary>Column number in the source file, or 0 when unknown, in which case none is sent.</summary>
     public int ColumnNumber { get; init; }
 
-    /// <summary>Name of the method that initiated the query.</summary>
+    /// <summary>
+    /// Name of the method that initiated the query, as the compiler emitted it. Not sent:
+    /// <see cref="FuncName"/> carries the method with its type.
+    /// </summary>
     public string? MemberName { get; init; }
+
+    /// <summary>
+    /// <c>SimpleClassName.Method</c> of the code that initiated the query, sent as <c>func_name</c>.
+    /// Null in top-level statements and when the type is unknown.
+    /// </summary>
+    public string? FuncName { get; init; }
 
     /// <summary>Controller action name (for ASP.NET Core controllers).</summary>
     public string? Action { get; init; }
@@ -69,6 +78,11 @@ public sealed class QueryTagInfo
             var major = efCoreVersion?.Major ?? 8;
             var minor = efCoreVersion?.Minor ?? 0;
             pairs["framework"] = $"efcore:{major}.{minor}";
+        }
+
+        if (!string.IsNullOrEmpty(FuncName))
+        {
+            pairs["func_name"] = FuncName;
         }
 
         if (!string.IsNullOrEmpty(HttpMethod))

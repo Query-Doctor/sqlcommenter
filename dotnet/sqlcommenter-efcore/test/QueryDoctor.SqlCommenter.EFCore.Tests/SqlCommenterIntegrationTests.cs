@@ -50,6 +50,7 @@ public class SqlCommenterIntegrationTests : IDisposable
         using (QueryTaggingContext.SetContext(action: "List", controller: "Items"))
         { await context.Items.ToListAsync(); }
         var sql = captor.CapturedCommands.First(c => c.Contains("Items"));
+        Assert.Contains("func_name='SqlCommenterIntegrationTests.RealQuery_WithExplicitContext_IncludesControllerAndAction'", sql);
         Assert.Contains("action='List'", sql);
         Assert.Contains("controller='Items'", sql);
     }
@@ -62,6 +63,7 @@ public class SqlCommenterIntegrationTests : IDisposable
         context.Items.ToList();
         var sql = captor.CapturedCommands.First(c => c.Contains("Items"));
         Assert.Contains($"file='{Uri.EscapeDataString(ThisFile())}%3A{line}%3A", sql);
+        Assert.Contains("func_name='SqlCommenterIntegrationTests.StackInspection_TagsTheLineThatRanTheQuery'", sql);
     }
 
     [Fact]
@@ -72,6 +74,7 @@ public class SqlCommenterIntegrationTests : IDisposable
         await context.Items.ToListAsync();
         var sql = captor.CapturedCommands.First(c => c.Contains("Items"));
         Assert.Contains($"file='{Uri.EscapeDataString(ThisFile())}%3A{line}%3A", sql);
+        Assert.Contains("func_name='SqlCommenterIntegrationTests.StackInspection_TagsTheLineThatRanAnAsyncQuery'", sql);
     }
 
     private static int Line([CallerLineNumber] int line = 0) => line;

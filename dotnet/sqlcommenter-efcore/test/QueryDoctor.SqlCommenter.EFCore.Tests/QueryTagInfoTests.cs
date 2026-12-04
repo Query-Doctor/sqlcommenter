@@ -101,6 +101,22 @@ public class QueryTagInfoTests
     }
 
     [Fact]
+    public void ToSqlComment_SendsFuncNameInKeyOrder()
+    {
+        var info = new QueryTagInfo { FilePath = "/app/Orders.cs", LineNumber = 4, FuncName = "OrderQueries.List", HttpMethod = "GET" };
+        var comment = info.ToSqlComment(includeFrameworkVersion: true);
+        Assert.Matches(@"^/\*db_driver='efcore',file='[^']+',framework='[^']+',func_name='OrderQueries.List',method='GET'\*/$", comment);
+    }
+
+    [Fact]
+    public void ToSqlComment_WithoutFuncNameOmitsTheKey()
+    {
+        var info = new QueryTagInfo { MemberName = "List" };
+        var comment = info.ToSqlComment(includeFrameworkVersion: false);
+        Assert.Equal("/*db_driver='efcore'*/", comment);
+    }
+
+    [Fact]
     public void ToSqlComment_WithFrameworkVersion_IncludesFrameworkTag()
     {
         var info = new QueryTagInfo();

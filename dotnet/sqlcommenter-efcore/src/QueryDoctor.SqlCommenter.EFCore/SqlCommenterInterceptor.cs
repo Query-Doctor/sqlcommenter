@@ -124,6 +124,7 @@ public class SqlCommenterInterceptor : DbCommandInterceptor
                 LineNumber = frame.Line,
                 ColumnNumber = frame.Column,
                 MemberName = method.Name,
+                FuncName = CallerFinder.FuncName(frame.Type!, frame.Method),
                 Controller = GetControllerName(declaringType),
                 Action = GetActionName(declaringType, method),
                 HttpMethod = GetHttpMethod(method)
