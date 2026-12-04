@@ -42,7 +42,7 @@
     }
   },
   "devDependencies": {
-    "@types/node": "^20.19.34",
+    "@types/node": "^20.19.43",
     "fastify": "^5.12.8",
     "reflect-metadata": "^0.2.2",
     "sql.js": "^1.17.0",
