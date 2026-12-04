@@ -14,51 +14,41 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import sys
-
-if sys.version_info.major <= 2:
-    import urllib
-    url_quote_fn = urllib.quote
-else:
-    import urllib.parse
-    url_quote_fn = urllib.parse.quote
-
-KEY_VALUE_DELIMITER = ','
+from ._serialize import already_has_trailing_comment, append_comment, serialize_tags
 
 
 def generate_sql_comment(**meta):
     """
     Return a SQL comment with comma delimited key=value pairs created from
-    **meta kwargs.
+    **meta kwargs, sorted by key. Keys and values are encoded like JavaScript's
+    encodeURIComponent, then `'` is escaped as `\\'`. A None value is left out.
     """
-    if not meta:  # No entries added.
-        return ''
-
-    # Sort the keywords to ensure that caching works and that testing is
-    # deterministic. It eases visual inspection as well.
-
-    return ' /*' + KEY_VALUE_DELIMITER.join(
-        '{}={!r}'.format(url_quote(key), url_quote(value)) for key, value in sorted(meta.items())
+    return serialize_tags(
+        (key, value.decode() if isinstance(value, bytes) else value)
+        for key, value in meta.items()
         if value is not None
-    ) + '*/'
+    )
 
 
 def add_sql_comment(sql, **meta):
+    """
+    Append the comment for **meta to `sql`, before a trailing `;`. A statement
+    that already ends in a comment, or that is not a str, is returned unchanged.
+    """
+    return comment_sql(sql, meta, double_percent=False)
+
+
+def comment_sql(sql, meta, double_percent):
+    """
+    add_sql_comment for the integrations. `double_percent` is for drivers that
+    %-format the statement: the comment's URL encoding (`%2F`) must reach the
+    database as written, so each `%` is sent as `%%`.
+    """
+    if not isinstance(sql, str) or already_has_trailing_comment(sql):
+        return sql
     comment = generate_sql_comment(**meta)
-    sql = sql.rstrip()
-    if sql[-1] == ';':
-        sql = sql[:-1] + comment + ';'
-    else:
-        sql = sql + comment
-    return sql
-
-
-def url_quote(s):
-    if not isinstance(s, (str, bytes)):
-        return s
-    quoted = url_quote_fn(s)
-    # Since SQL uses '%' as a keyword, '%' is a by-product of url quoting
-    # e.g. foo,bar --> foo%2Cbar
-    # thus in our quoting, we need to escape it too to finally give
-    #      foo,bar --> foo%%2Cbar
-    return quoted.replace('%', '%%')
+    if not comment:
+        return sql
+    if double_percent:
+        comment = comment.replace('%', '%%')
+    return append_comment(sql, comment)

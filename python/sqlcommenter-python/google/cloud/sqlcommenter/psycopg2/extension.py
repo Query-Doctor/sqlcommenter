@@ -16,7 +16,7 @@
 
 import psycopg2
 import psycopg2.extensions
-from google.cloud.sqlcommenter import add_sql_comment
+from google.cloud.sqlcommenter import comment_sql
 from google.cloud.sqlcommenter.flask import get_flask_info
 from google.cloud.sqlcommenter.opentelemetry import get_opentelemetry_values
 
@@ -68,7 +68,8 @@ def CommenterCursorFactory(
             if with_opentelemetry:
                 data.update(get_opentelemetry_values())
 
-            sql = add_sql_comment(sql, **data)
+            # psycopg2 %-formats the statement whenever args is not None.
+            sql = comment_sql(sql, data, double_percent=args is not None)
 
             return psycopg2.extensions.cursor.execute(self, sql, args)
 

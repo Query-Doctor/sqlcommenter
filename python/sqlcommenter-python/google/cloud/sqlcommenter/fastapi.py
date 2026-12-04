@@ -14,12 +14,12 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-from __future__ import absolute_import
+from __future__ import annotations
+
+from contextvars import ContextVar
+from typing import Optional
 
 try:
-    from typing import Optional
-    from asgiref.compatibility import guarantee_single_callable
-    from contextvars import ContextVar
     import fastapi
     from fastapi import FastAPI
     from starlette.routing import Match, Route
@@ -50,7 +50,7 @@ class SQLCommenterMiddleware:
     """
 
     def __init__(self, app):
-        self.app = guarantee_single_callable(app)
+        self.app = app
 
     async def __call__(self, scope, receive, send):
         """The ASGI application

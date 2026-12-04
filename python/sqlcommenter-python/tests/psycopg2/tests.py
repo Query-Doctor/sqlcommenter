@@ -18,10 +18,11 @@ from unittest import TestCase
 
 import psycopg2.extensions
 from forbiddenfruit import curse
-from google.cloud.sqlcommenter import url_quote
+from google.cloud.sqlcommenter._serialize import _encode
 from google.cloud.sqlcommenter.psycopg2.extension import CommenterCursorFactory
 
-from ..compat import mock
+from unittest import mock
+
 from ..opentelemetry_mock import mock_opentelemetry_context
 
 
@@ -44,39 +45,39 @@ class Tests(Psycopg2TestCase):
 
     def test_db_driver(self):
         self.assertSQL(
-            "SELECT 1 /*db_driver='psycopg2%%3A{}'*/;".format(url_quote(psycopg2.__version__)),
+            "SELECT 1/*db_driver='{}'*/;".format(_encode('psycopg2:' + psycopg2.__version__)),
             with_db_driver=True,
         )
 
     def test_dbapi_threadsafety(self):
         self.assertSQL(
-            "SELECT 1 /*dbapi_threadsafety={}*/;".format(psycopg2.threadsafety),
+            "SELECT 1/*dbapi_threadsafety='{}'*/;".format(psycopg2.threadsafety),
             with_dbapi_threadsafety=True,
         )
 
     def test_driver_paramstyle(self):
         self.assertSQL(
-            "SELECT 1 /*driver_paramstyle='{}'*/;".format(psycopg2.paramstyle),
+            "SELECT 1/*driver_paramstyle='{}'*/;".format(psycopg2.paramstyle),
             with_driver_paramstyle=True,
         )
 
     def test_dbapi_level(self):
         self.assertSQL(
-            "SELECT 1 /*dbapi_level='{}'*/;".format(url_quote(psycopg2.apilevel)),
+            "SELECT 1/*dbapi_level='{}'*/;".format(psycopg2.apilevel),
             with_dbapi_level=True,
         )
 
     def test_libpq_version(self):
         self.assertSQL(
-            "SELECT 1 /*libpq_version={}*/;".format(url_quote(psycopg2.__libpq_version__)),
+            "SELECT 1/*libpq_version='{}'*/;".format(psycopg2.__libpq_version__),
             with_libpq_version=True,
         )
 
     def test_opentelemetry(self):
         with mock_opentelemetry_context():
             self.assertSQL(
-                "SELECT 1 /*traceparent='00-000000000000000000000000deadbeef-000000000000beef-00',"
-                "tracestate='some_key%%3Dsome_value'*/;",
+                "SELECT 1/*traceparent='00-000000000000000000000000deadbeef-000000000000beef-00',"
+                "tracestate='some_key%3Dsome_value'*/;",
                 with_opentelemetry=True,
             )
 
@@ -91,26 +92,26 @@ class FlaskTests(Psycopg2TestCase):
     @mock.patch('google.cloud.sqlcommenter.psycopg2.extension.get_flask_info', return_value=flask_info)
     def test_all_data(self, get_info):
         self.assertSQL(
-            "SELECT 1 /*controller='c',framework='flask',route='/'*/;",
+            "SELECT 1/*controller='c',framework='flask',route='%2F'*/;",
         )
 
     @mock.patch('google.cloud.sqlcommenter.psycopg2.extension.get_flask_info', return_value=flask_info)
     def test_framework_disabled(self, get_info):
         self.assertSQL(
-            "SELECT 1 /*controller='c',route='/'*/;",
+            "SELECT 1/*controller='c',route='%2F'*/;",
             with_framework=False,
         )
 
     @mock.patch('google.cloud.sqlcommenter.psycopg2.extension.get_flask_info', return_value=flask_info)
     def test_controller_disabled(self, get_info):
         self.assertSQL(
-            "SELECT 1 /*framework='flask',route='/'*/;",
+            "SELECT 1/*framework='flask',route='%2F'*/;",
             with_controller=False,
         )
 
     @mock.patch('google.cloud.sqlcommenter.psycopg2.extension.get_flask_info', return_value=flask_info)
     def test_route_disabled(self, get_info):
         self.assertSQL(
-            "SELECT 1 /*controller='c',framework='flask'*/;",
+            "SELECT 1/*controller='c',framework='flask'*/;",
             with_route=False,
         )

@@ -1,7 +1,3 @@
-![PyPI - Python Version](https://img.shields.io/pypi/pyversions/google-cloud-sqlcommenter)
-![PyPI](https://img.shields.io/pypi/v/google-cloud-sqlcommenter)
-![PyPI - Django Version](https://img.shields.io/pypi/djversions/google-cloud-sqlcommenter)
-
 # sqlcommenter
 
 Python modules for popular projects that add meta info to your SQL queries as comments.
@@ -9,18 +5,24 @@ Python modules for popular projects that add meta info to your SQL queries as co
  * [Django](#django)
  * [Psycopg2](#psycopg2)
 
-## Local Install
+## Install
+
+The distribution is `query-doctor-sqlcommenter`; the import path is still
+`google.cloud.sqlcommenter`. Uninstall `google-cloud-sqlcommenter` first: both install the same
+modules.
+
+Python 3.9 or later; Django 5.2 needs 3.10, Django 6 needs 3.12. Install the extra for your
+framework or driver, plus `opentelemetry` to record the trace context:
 
 ```shell
-pip3 install --user google-cloud-sqlcommenter
+pip install 'query-doctor-sqlcommenter[django]'     # or flask, fastapi, psycopg2
+pip install 'query-doctor-sqlcommenter[django,opentelemetry]'
 ```
 
-If you'd like to record the OpenTelemetry trace context as well (Python 3+ only),
-just install it:
-
-```shell
-pip3 install google-cloud-sqlcommenter[opentelemetry]
-```
+Keys and values are encoded like JavaScript's `encodeURIComponent`, then `'` is escaped as
+`\'`, byte for byte as python/sqlcommenter-sqlalchemy and python/sqlcommenter-peewee do. When
+the driver %-formats the statement (psycopg2 and Django's backends, whenever there are
+parameters), every `%` in the comment is sent as `%%`, so the database stores it once.
 
 ## Usage
 
@@ -40,7 +42,7 @@ which when viewed say on Postgresql logs, produces
 2019-05-28 11:54:50.780 PDT [64128] LOG:  statement: INSERT INTO "polls_question"
 ("question_text", "pub_date") VALUES
 ('Wassup?', '2019-05-28T18:54:50.767481+00:00'::timestamptz) RETURNING
-"polls_question"."id" /*controller='index',framework='django%3A2.2.1',route='%5Epolls/%24'*/
+"polls_question"."id"/*controller='index',framework='django%3A5.2.20',route='polls%2F'*/
 ```
 If you want the OpenTelemetry attributes included, you must set the
 ``SQLCOMMENTER_WITH_OPENTELEMETRY`` setting to ``True``.
@@ -83,10 +85,10 @@ cursor.execute(...) # comment will be added before execution
 which will produce a backend log such as when viewed on Postgresql
 ```shell
 2019-05-28 02:33:25.287 PDT [57302] LOG:  statement: SELECT * FROM
-polls_question /*db_driver='psycopg2%%3A2.8.2%%20%%28dt%%20dec%%20pq3%%20ext%%20lo64%%29',
-dbapi_level='2.0',dbapi_threadsafety=2,driver_paramstyle='pyformat',
-libpq_version=100001,traceparent='00-5bd66ef5095369c7b0d1f8f4bd33716a-c532cb4098ac3dd2-01',
-tracestate='congo%%3Dt61rcWkgMzE%%2Crojo%%3D00f067aa0ba902b7'*/
+polls_question/*db_driver='psycopg2%3A2.9.10%20(dt%20dec%20pq3%20ext%20lo64)',
+dbapi_level='2.0',dbapi_threadsafety='2',driver_paramstyle='pyformat',
+libpq_version='170000',traceparent='00-5bd66ef5095369c7b0d1f8f4bd33716a-c532cb4098ac3dd2-01',
+tracestate='congo%3Dt61rcWkgMzE%2Crojo%3D00f067aa0ba902b7'*/
 ```
 
 ## Options

@@ -42,7 +42,7 @@ try:
 
 
 except ImportError:
-    # python2.7 tests will not have opentelemetry installed
+    # Without the opentelemetry extra there is no context to set.
     @contextmanager
     def mock_opentelemetry_context(*args, **kwargs):
         yield

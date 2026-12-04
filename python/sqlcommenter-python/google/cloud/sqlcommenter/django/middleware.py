@@ -19,7 +19,7 @@ from contextlib import ExitStack
 import django
 from django.db import connections
 from django.db.backends.utils import CursorDebugWrapper
-from google.cloud.sqlcommenter import add_sql_comment
+from google.cloud.sqlcommenter import comment_sql
 from google.cloud.sqlcommenter.opentelemetry import get_opentelemetry_values
 
 django_version = django.get_version()
@@ -55,8 +55,7 @@ class QueryWrapper:
         db_driver = context['connection'].settings_dict.get('ENGINE', '')
         resolver_match = self.request.resolver_match
 
-        sql = add_sql_comment(
-            sql,
+        sql = comment_sql(sql, dict(
             # Information about the controller.
             controller=resolver_match.view_name if resolver_match and with_controller else None,
             # route is the pattern that matched a request with a controller i.e. the regex
@@ -71,7 +70,8 @@ class QueryWrapper:
             # Information about the database and driver.
             db_driver=db_driver if with_db_driver else None,
             **get_opentelemetry_values() if with_opentelemetry else {}
-        )
+        # Django's backends %-format the statement whenever it has parameters.
+        ), double_percent=params is not None or many)
 
         # TODO: MySQL truncates logs > 1024B so prepend comments
         # instead of statements, if the engine is MySQL.

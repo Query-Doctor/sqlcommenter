@@ -19,6 +19,7 @@ from django.db import connection, connections
 from django.http import HttpRequest
 from django.test import TestCase, modify_settings, override_settings
 from django.urls import resolve, reverse
+from google.cloud.sqlcommenter._serialize import _encode
 from google.cloud.sqlcommenter.django.middleware import (
     QueryWrapper, SqlCommenter,
 )
@@ -67,11 +68,8 @@ class Tests(TestCase):
         return connections[connection_name].queries[0]
 
     def assertRoute(self, route, query):
-        # route available in Django 2.2 and later.
-        if django.VERSION < (2, 2):
-            self.assertNotIn('route=', query)
-        else:
-            self.assertIn("route='%s'" % route, query)
+        # The ORM passes parameters, so the driver %-formats and `%` arrives doubled.
+        self.assertIn("route='%s'" % _encode(route).replace('%', '%%'), query)
 
     def test_basic(self):
         query = self.get_query()
