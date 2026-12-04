@@ -10,8 +10,10 @@ Contains all the various `sqlcommenter-*` implementations.
   - [X] [django](python/sqlcommenter-python/README.md#django)
   - [X] [psycopg2](python/sqlcommenter-python/README.md#psycopg2)
   - [X] [sqlalchemy](python/sqlcommenter-python/README.md#sqlalchemy)
-- [X] [Java](java/sqlcommenter-java/README.md)
+- [X] Java
   - [X] [Hibernate](java/sqlcommenter-hibernate/README.md)
+  - [X] [MyBatis](java/sqlcommenter-mybatis/README.md)
+  - [X] [Spring MVC](java/sqlcommenter-java/README.md), route and controller tags for the two above
 - [X] Ruby
   - [X] [Rails](ruby/sqlcommenter-ruby/sqlcommenter_rails/README.md)
 - [X] [Node.js](nodejs/sqlcommenter-nodejs/README.md)
