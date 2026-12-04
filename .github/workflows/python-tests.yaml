@@ -12,49 +12,83 @@ on:
 
 jobs:
   unittests:
-    env:
-      # We use these variables to convert between tox and GHA version literals
-      py36: 3.6
-      py37: 3.7
-      py38: 3.8
-      py39: 3.9
-      RUN_MATRIX_COMBINATION: ${{ matrix.python-version }}-${{ matrix.package }}-${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
+    name: ${{ matrix.name }}
+    # setup-python has no Python 3.9 build for Ubuntu 26.04, which ubuntu-latest now is.
+    runs-on: ubuntu-24.04
     strategy:
-      fail-fast: false  # ensures the entire test matrix is run, even if one permutation fails
+      fail-fast: false
       matrix:
-        python-version: [ py36, py37, py38, py39 ]
-        os: [ ubuntu-20.04 ]
+        include:
+          # 3.9 is the oldest Python the package supports; pip picks the last
+          # Flask, FastAPI, psycopg2 and psycopg releases that still run on it.
+          # opentelemetry-api 1.46.0 made get_logger's optional arguments keyword-only
+          # (open-telemetry/opentelemetry-python#5934); FastAPI 0.165.1 still passes them
+          # positionally and fails every request.
+          - name: Python 3.9, Flask, FastAPI, psycopg2, psycopg
+            python-version: "3.9"
+            packages: flask fastapi httpx psycopg2-binary 'psycopg[binary]' 'opentelemetry-api<1.46'
+          - name: Python 3.13, Flask, FastAPI, psycopg2, psycopg
+            python-version: "3.13"
+            packages: flask fastapi httpx psycopg2-binary 'psycopg[binary]' 'opentelemetry-api<1.46'
+          # Django 5.2 LTS runs on Python 3.10 and later, 6.0 and 6.1 on 3.12 and
+          # later. Django uses psycopg whenever it is installed, so psycopg2 gets
+          # its own job.
+          - name: Django 5.2, Python 3.10, psycopg
+            python-version: "3.10"
+            packages: "'django==5.2.*' 'psycopg[binary]' celery"
+            django-driver: psycopg
+          - name: Django 5.2, Python 3.13, psycopg2
+            python-version: "3.13"
+            packages: "'django==5.2.*' psycopg2-binary celery"
+            django-driver: psycopg2
+          - name: Django 6.0, Python 3.13, psycopg
+            python-version: "3.13"
+            packages: "'django==6.0.*' 'psycopg[binary]' celery"
+            django-driver: psycopg
+          - name: Django 6.1, Python 3.13, psycopg
+            python-version: "3.13"
+            packages: "'django==6.1.*' 'psycopg[binary]' celery"
+            django-driver: psycopg
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: pw
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      SQLCOMMENTER_PG: postgres:pw@localhost:5432/postgres
+      SQLCOMMENTER_DJANGO_DRIVER: ${{ matrix.django-driver }}
     steps:
-      - name: Checkout Contrib Repo @ SHA - ${{ github.sha }}
-        uses: actions/checkout@v2
-      - name: Set up Python ${{ env[matrix.python-version] }}
-        uses: actions/setup-python@v2
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
-          python-version: ${{ env[matrix.python-version] }}
-      - name: Install tox
-        run: pip install -U tox-factor
-      - name: run tox
-        run: tox -e '${{ matrix.python-version }}-{django21,django22,django30,django31,django32,psycopg2,flask,generic}'
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: python/sqlcommenter-python/pyproject.toml
+      # Service containers take no command line, so pg_stat_statements is loaded with ALTER SYSTEM and a restart.
+      - run: |
+          docker exec ${{ job.services.postgres.id }} psql -U postgres -c "ALTER SYSTEM SET shared_preload_libraries = 'pg_stat_statements'"
+          docker restart ${{ job.services.postgres.id }}
+          until docker exec ${{ job.services.postgres.id }} pg_isready -U postgres; do sleep 1; done
+          docker exec ${{ job.services.postgres.id }} psql -U postgres -c "CREATE EXTENSION pg_stat_statements"
+      - run: pip install -e '.[test,opentelemetry]' ${{ matrix.packages }}
+        working-directory: ./python/sqlcommenter-python
+      - run: python -m pytest
         working-directory: ./python/sqlcommenter-python
 
   lint:
-      strategy:
-        fail-fast: false
-        matrix:
-          tox-environment: [ "lint" ]
-      name: ${{ matrix.tox-environment }}
-      runs-on: ubuntu-20.04
-      steps:
-        - name: Checkout Contrib Repo @ SHA - ${{ github.sha }}
-          uses: actions/checkout@v2
-        - name: Set up Python 3.9
-          uses: actions/setup-python@v2
-          with:
-            python-version: 3.9
-        - name: Install tox
-          run: pip install -U tox
-        - name: run tox
-          run: tox -e flake8
-          working-directory: ./python/sqlcommenter-python
-
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install flake8
+      - run: flake8
+        working-directory: ./python/sqlcommenter-python
