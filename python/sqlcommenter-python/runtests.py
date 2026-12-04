@@ -18,7 +18,7 @@ import os
 import sys
 import unittest
 
-# Django, Flask, psycopg2, and sqlalchemy are only installed in their
+# Django, Flask and psycopg2 are only installed in their
 # respective testing environments. See tox.ini for details.
 
 try:
@@ -37,11 +37,6 @@ try:
     import psycopg2
 except ImportError:
     psycopg2 = None
-
-try:
-    import sqlalchemy
-except ImportError:
-    sqlalchemy = None
 
 
 def run_unittests(module):
@@ -70,8 +65,6 @@ def main():
         run_flask_tests()
     elif psycopg2:
         run_unittests('tests.psycopg2')
-    elif sqlalchemy:
-        run_unittests('tests.sqlalchemy')
     else:
         run_unittests('tests.generic')
 
