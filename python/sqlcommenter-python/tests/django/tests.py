@@ -14,10 +14,15 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import os
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+
 import django
 from django.db import connection, connections
 from django.http import HttpRequest
-from django.test import TestCase, modify_settings, override_settings
+from django.test import TestCase, TransactionTestCase, override_settings
 from django.urls import resolve, reverse
 from google.cloud.sqlcommenter._serialize import _encode
 from google.cloud.sqlcommenter.django.middleware import (
@@ -26,73 +31,67 @@ from google.cloud.sqlcommenter.django.middleware import (
 
 from ..opentelemetry_mock import mock_opentelemetry_context
 from . import views
+from .models import Author
 
-# Test middleware to call execute_wrapper again
-# Adding the middleware twice in modify_settings
-# doesn't work. The middleware is only used once
-# if used in modify_settings
+HERE = os.path.abspath(__file__)
 
 
-class TestMiddleware:
-    def __init__(self, get_response):
-        self.get_response = get_response
+@contextmanager
+def capture(using='default'):
+    """The statements as they leave the SQLCommenter wrapper, which runs first."""
+    sent = []
 
-    def __call__(self, request):
-        with connection.execute_wrapper(QueryWrapper(request)):
-            return self.get_response(request)
+    def record(execute, sql, params, many, context):
+        sent.append(sql)
+        return execute(sql, params, many, context)
+
+    with connections[using].execute_wrapper(record):
+        yield sent
 
 
-# Query log only active if DEBUG=True.
-@override_settings(DEBUG=True)
+def doubled(text):
+    # The ORM passes parameters, so the driver %-formats and `%` is sent doubled.
+    return _encode(text).replace('%', '%%')
+
+
 class Tests(TestCase):
     databases = '__all__'
 
     @staticmethod
     def get_request(path):
         request = HttpRequest()
+        request.method = 'GET'
         request.resolver_match = resolve(path)
         return request
 
-    def get_query(self, path='/'):
-        SqlCommenter(views.home)(self.get_request(path))
-        # Query with comment added by QueryWrapper and unaltered query added
-        # by Django's CursorDebugWrapper.
-        self.assertEqual(len(connection.queries), 2)
-        return connection.queries[0]
-
-    def get_query_other_db(self, path='/', connection_name='default'):
-        SqlCommenter(views.home_other_db)(self.get_request(path))
-        # Query with comment added by QueryWrapper and unaltered query added
-        # by Django's CursorDebugWrapper.
-        self.assertEqual(len(connections[connection_name].queries), 2)
-        return connections[connection_name].queries[0]
+    def get_query(self, path='/', view=views.home, using='default'):
+        with capture(using) as sent:
+            SqlCommenter(view)(self.get_request(path))
+        self.assertEqual(len(sent), 1)
+        return sent[0]
 
     def assertRoute(self, route, query):
-        # The ORM passes parameters, so the driver %-formats and `%` arrives doubled.
-        self.assertIn("route='%s'" % _encode(route).replace('%', '%%'), query)
+        self.assertIn("route='%s'" % doubled(route), query)
 
     def test_basic(self):
         query = self.get_query()
         self.assertIn("/*controller='home'", query)
-        # Expecting url_quoted("framework='django:'")
-        self.assertIn("framework='django%%3A" + django.get_version(), query)
+        self.assertIn("framework='%s'" % doubled('django:' + django.get_version()), query)
         self.assertRoute('', query)
+        self.assertIn("method='GET'", query)
 
     def test_basic_multiple_db_support(self):
-        query = self.get_query_other_db(path='/other/', connection_name='other')
+        query = self.get_query(path='/other/', view=views.home_other_db, using='other')
         self.assertIn("/*controller='some-other-db-path'", query)
-        # Expecting url_quoted("framework='django:'")
-        self.assertIn("framework='django%%3A" + django.get_version(), query)
+        self.assertIn("framework='%s'" % doubled('django:' + django.get_version()), query)
         self.assertRoute('other/', query)
 
     def test_basic_disabled(self):
         with self.settings(
-                SQLCOMMENTER_WITH_CONTROLLER=False, SQLCOMMENTER_WITH_ROUTE=False,
-                SQLCOMMENTER_WITH_FRAMEWORK=False):
+                SQLCOMMENTER_WITH_CONTROLLER=False, SQLCOMMENTER_WITH_ROUTE=False, SQLCOMMENTER_WITH_METHOD=False,
+                SQLCOMMENTER_WITH_FRAMEWORK=False, SQLCOMMENTER_WITH_FILE=False):
             query = self.get_query('/path/')
-            self.assertNotIn('controller=', query)
-            self.assertNotIn('framework=', query)
-            self.assertNotIn('route=', query)
+            self.assertNotIn('/*', query)
 
     def test_non_root_path(self):
         query = self.get_query(path='/path/')
@@ -103,7 +102,7 @@ class Tests(TestCase):
         with self.settings(SQLCOMMENTER_WITH_APP_NAME=True):
             query = self.get_query(path=reverse('app_urls:app-path'))
             self.assertIn("/*app_name='app_urls'", query)
-            self.assertIn("controller='app_urls%%3Aapp-path'", query)
+            self.assertIn("controller='%s'" % doubled('app_urls:app-path'), query)
             self.assertRoute('app-urls/app-path/', query)
 
     def test_app_name_disabled(self):
@@ -119,19 +118,44 @@ class Tests(TestCase):
     def test_db_driver(self):
         with self.settings(SQLCOMMENTER_WITH_DB_DRIVER=True):
             query = self.get_query()
-            self.assertIn("db_driver='django.db.backends.sqlite3'", query)
+            engine = connection.settings_dict['ENGINE']
+            self.assertIn("db_driver='%s'" % engine, query)
 
     def test_db_driver_disabled(self):
         query = self.get_query()
         self.assertNotIn('db_driver=', query)
 
-    @modify_settings(MIDDLEWARE={
-        'prepend': 'tests.django.tests.TestMiddleware',
-        'append': 'google.cloud.sqlcommenter.django.middleware.SqlCommenter',
-    })
-    def test_multi_execute_wrappers(self):
-        # Raises error if execute_wrappers fails
-        self.client.get('/')
+    def test_the_file_is_the_view_line_that_ran_the_query(self):
+        query = self.get_query()
+        views_file = os.path.abspath(views.__file__)
+        line = views.home.__code__.co_firstlineno + 1
+        self.assertIn("file='%s" % doubled(f'{views_file}:{line}'), query)
+        self.assertIn("func_name='home'", query)
+
+    def test_file_disabled(self):
+        with self.settings(SQLCOMMENTER_WITH_FILE=False):
+            query = self.get_query()
+            self.assertNotIn('file=', query)
+            self.assertNotIn('func_name=', query)
+
+    def test_a_query_outside_a_request_has_a_file_and_no_controller(self):
+        with capture() as sent:
+            line = sys._getframe().f_lineno + 1
+            Author.objects.count()
+        self.assertNotIn('controller=', sent[0])
+        self.assertIn("file='%s" % doubled(f'{HERE}:{line}'), sent[0])
+
+    def test_a_statement_without_parameters_keeps_a_single_percent(self):
+        with capture() as sent, connection.cursor() as cursor:
+            cursor.execute("SELECT '50%'")
+        self.assertIn("file='%s" % _encode(HERE), sent[0])
+        self.assertNotIn('%%', sent[0])
+
+    def test_executemany_doubles_the_percent(self):
+        with capture() as sent, connection.cursor() as cursor:
+            table = connection.ops.quote_name(Author._meta.db_table)
+            cursor.executemany(f'INSERT INTO {table} (name) VALUES (%s)', [('a',), ('b',)])
+        self.assertIn("file='%s" % doubled(HERE), sent[0])
 
     def test_opentelemetry_disabled(self):
         """OpenTelemetry fields are omitted by default."""
@@ -147,3 +171,46 @@ class Tests(TestCase):
                 "tracestate='some_key%%3Dsome_value'",
                 query,
             )
+
+    def test_a_request_through_the_middleware_counts_as_one_query(self):
+        # The old wrapper also appended its statement to queries_log, so
+        # assertNumQueries saw every query twice.
+        with self.assertNumQueries(1):
+            self.client.get('/')
+
+    def test_a_wrapper_of_the_app_still_pops_its_own_entry(self):
+        def blocker(execute, sql, params, many, context):
+            return execute(sql, params, many, context)
+
+        before = list(connection.execute_wrappers)
+        with connection.execute_wrapper(blocker):
+            Author.objects.count()
+        self.assertEqual(connection.execute_wrappers, before)
+
+    def test_an_explicit_query_wrapper_leaves_the_comment_alone(self):
+        # Upstream's tests stacked QueryWrapper(request) by hand; the second one
+        # finds a trailing comment and passes the statement through.
+        with capture() as sent:
+            with connection.execute_wrapper(QueryWrapper(self.get_request('/path/'))):
+                Author.objects.count()
+        self.assertEqual(sent[0].count('/*'), 1)
+
+
+@override_settings(DEBUG=True)
+class OtherThreadTests(TransactionTestCase):
+    databases = '__all__'
+
+    def test_a_connection_opened_in_another_thread_is_tagged(self):
+        # Celery's thread pool and threaded servers open one connection per thread.
+        def count_in_a_new_thread():
+            try:
+                with capture() as sent:
+                    Author.objects.count()
+                return sent
+            finally:
+                connection.close()
+
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            sent = executor.submit(count_in_a_new_thread).result()
+        line = count_in_a_new_thread.__code__.co_firstlineno + 3
+        self.assertIn("file='%s" % doubled(f'{HERE}:{line}'), sent[0])

@@ -16,7 +16,7 @@
 
 from django.http import HttpResponse
 
-from .models import Author
+from .models import Author, Book
 
 
 def home(request):
@@ -27,3 +27,14 @@ def home(request):
 def home_other_db(request):
     list(Author.objects.all().using('other'))
     return HttpResponse()
+
+
+def book_titles(request):
+    # One query for the books, then one per book for its author: the N+1.
+    titles = [f'{book.title} by {book.author.name}' for book in Book.objects.order_by('id')]
+    return HttpResponse(', '.join(titles))
+
+
+async def book_count(request):
+    count = await Book.objects.acount()
+    return HttpResponse(str(count))
