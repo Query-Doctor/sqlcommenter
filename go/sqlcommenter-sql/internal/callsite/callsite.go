@@ -38,19 +38,23 @@ type Config struct {
 	// SkipPrefixes are import paths skipped with every package below them,
 	// on top of the runtime and gorm.io.
 	SkipPrefixes []string
+	// GeneratedFiles are file base names whose methods on a type named
+	// Queries are generated query code, like files ending in .sql.go.
+	GeneratedFiles []string
 }
 
 // Resolver finds the application frame that issued a statement and renders
 // its comment. It is safe for concurrent use.
 type Resolver struct {
-	driver       string
-	skipExact    map[string]bool
-	skipPrefixes []string
-	mainPath     string
-	modRoot      string
-	cwd          string
-	driverOnly   string
-	noCache      bool // benchmark only
+	driver         string
+	skipExact      map[string]bool
+	skipPrefixes   []string
+	generatedFiles []string
+	mainPath       string
+	modRoot        string
+	cwd            string
+	driverOnly     string
+	noCache        bool // benchmark only
 	// sites caches, per program counter, either "every frame at this PC is
 	// skipped" or the comment for the first application frame at this PC. A
 	// PC is a code address, so the cache is bounded by the size of the binary.
@@ -65,10 +69,11 @@ type site struct {
 // New returns a Resolver for c.
 func New(c Config) *Resolver {
 	r := &Resolver{
-		driver:       c.Driver,
-		skipExact:    map[string]bool{selfPackage: true},
-		skipPrefixes: append(append([]string(nil), defaultSkipPrefixes...), c.SkipPrefixes...),
-		driverOnly:   serializeTags([][2]string{{"db_driver", c.Driver}}),
+		driver:         c.Driver,
+		skipExact:      map[string]bool{selfPackage: true},
+		skipPrefixes:   append(append([]string(nil), defaultSkipPrefixes...), c.SkipPrefixes...),
+		generatedFiles: c.GeneratedFiles,
+		driverOnly:     serializeTags([][2]string{{"db_driver", c.Driver}}),
 	}
 	for _, p := range c.SkipPackages {
 		if p != "" {
@@ -89,9 +94,17 @@ func New(c Config) *Resolver {
 // benchmarks that measure what the cache saves. Call it before first use.
 func (r *Resolver) DisableCache() { r.noCache = true }
 
+// Comment returns the comment for the current call stack. skip is the number
+// of frames, starting with the caller of Comment, to leave out without
+// inspecting them.
+func (r *Resolver) Comment(skip int) string {
+	return r.comment(skip + 1)
+}
+
 // Tag appends the comment for the current call stack to sql, before a
-// trailing ';', unless sql already ends with a comment. skip counts the
-// frames above the caller of Tag to leave out without inspecting them.
+// trailing ';', unless sql already ends with a comment. skip is the number of
+// frames, starting with the caller of Tag, to leave out without inspecting
+// them.
 func (r *Resolver) Tag(sql string, skip int) string {
 	if HasTrailingComment(sql) {
 		return sql
@@ -152,7 +165,7 @@ func (r *Resolver) site(pc uintptr) site {
 	frames := runtime.CallersFrames([]uintptr{pc})
 	for {
 		f, more := frames.Next()
-		if !r.skipFrame(f) {
+		if !r.SkipFrame(f) {
 			s = site{comment: r.render(f)}
 			break
 		}
@@ -172,7 +185,7 @@ func (r *Resolver) commentUncached(skip int) string {
 	frames := runtime.CallersFrames(pcs[:n])
 	for {
 		f, more := frames.Next()
-		if !r.skipFrame(f) {
+		if !r.SkipFrame(f) {
 			return r.render(f)
 		}
 		if !more {
@@ -190,11 +203,16 @@ func (r *Resolver) render(f runtime.Frame) string {
 	})
 }
 
-func (r *Resolver) skipFrame(f runtime.Frame) bool {
+// SkipFrame reports whether f is not application code: the runtime, the
+// standard library, a skipped package or generated query code.
+func (r *Resolver) SkipFrame(f runtime.Frame) bool {
 	if f.Function == "" {
 		return true
 	}
 	if strings.HasSuffix(f.File, ".sql.go") || strings.HasSuffix(f.File, ".gen.go") {
+		return true
+	}
+	if r.generatedFile(f) {
 		return true
 	}
 	pkg := packagePath(f.Function)
@@ -207,6 +225,22 @@ func (r *Resolver) skipFrame(f runtime.Frame) bool {
 		}
 	}
 	return r.standardLibrary(pkg)
+}
+
+// generatedFile reports whether f is a method on Queries in one of the
+// configured generated files, such as the batch file a query generator writes
+// next to its .sql.go files.
+func (r *Resolver) generatedFile(f runtime.Frame) bool {
+	if len(r.generatedFiles) == 0 || !strings.Contains(f.Function, ".(*Queries).") {
+		return false
+	}
+	base := path.Base(f.File)
+	for _, g := range r.generatedFiles {
+		if base == g {
+			return true
+		}
+	}
+	return false
 }
 
 // standardLibrary reports whether pkg belongs to the standard library: its
