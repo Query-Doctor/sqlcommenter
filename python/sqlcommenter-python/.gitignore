@@ -5,3 +5,6 @@ build/
 .tox/
 MANIFEST
 venv/
+.venv/
+__pycache__/
+.pytest_cache/

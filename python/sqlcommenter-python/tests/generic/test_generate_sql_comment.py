@@ -24,10 +24,16 @@ class GenerateSqlCommentTests(TestCase):
         self.assertEqual(generate_sql_comment(), '')
 
     def test_end_comment_escaping(self):
-        self.assertIn("a='%%2A/abc'", generate_sql_comment(a='*/abc'))
+        self.assertIn("a='*%2Fabc'", generate_sql_comment(a='*/abc'))
 
     def test_bytes(self):
-        self.assertIn("a='%%2A/abc'", generate_sql_comment(a=b'*/abc'))
+        self.assertIn("a='*%2Fabc'", generate_sql_comment(a=b'*/abc'))
 
     def test_url_quoting(self):
-        self.assertIn("foo='bar%%2Cbaz'", generate_sql_comment(foo='bar,baz'))
+        self.assertIn("foo='bar%2Cbaz'", generate_sql_comment(foo='bar,baz'))
+
+    def test_none_is_left_out(self):
+        self.assertEqual("/*b='1'*/", generate_sql_comment(a=None, b=1))
+
+    def test_keys_are_sorted(self):
+        self.assertEqual("/*a='1',b='2'*/", generate_sql_comment(b=2, a=1))

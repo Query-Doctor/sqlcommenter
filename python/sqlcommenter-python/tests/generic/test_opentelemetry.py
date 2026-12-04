@@ -14,22 +14,19 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-from unittest import TestCase
+from importlib.util import find_spec
+from unittest import TestCase, mock, skipIf
 
-import six
 from google.cloud.sqlcommenter.opentelemetry import get_opentelemetry_values
 
-from ..compat import mock, skipIfPy2
 from ..opentelemetry_mock import mock_opentelemetry_context
 
 
-@skipIfPy2
+@skipIf(find_spec("opentelemetry") is None, "opentelemetry is not installed")
 class OpenTelemetryTests(TestCase):
     def test_not_installed(self):
         with mock.patch("google.cloud.sqlcommenter.opentelemetry.propagator", new=None):
-            with six.assertRaisesRegex(
-                self, ImportError, "OpenTelemetry is not installed"
-            ):
+            with self.assertRaisesRegex(ImportError, "OpenTelemetry is not installed"):
                 get_opentelemetry_values()
 
     def test_no_values(self):

@@ -1,0 +1,51 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "query-doctor-sqlcommenter"
+version = "3.0.0"
+description = "Augment SQL statements with meta information about frameworks and the running environment."
+readme = "README.md"
+# The source files carry the Apache 2.0 header, as does the repository's LICENSE.
+license = { text = "Apache-2.0" }
+requires-python = ">=3.9"
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Web Environment",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Utilities",
+    "Framework :: Django",
+    "Framework :: Django :: 5.2",
+    "Framework :: Django :: 6.0",
+    "Framework :: Django :: 6.1",
+    "Framework :: FastAPI",
+    "Framework :: Flask",
+]
+dependencies = []
+
+[project.optional-dependencies]
+django = ["django>=5.2"]
+flask = ["flask>=3.0"]
+fastapi = ["fastapi"]
+psycopg2 = ["psycopg2>=2.9"]
+opentelemetry = ["opentelemetry-api>=1.0"]
+# forbiddenfruit patches the C cursor type that the psycopg2 tests stub out.
+test = ["pytest", "forbiddenfruit"]
+
+[tool.setuptools.packages.find]
+include = ["google.cloud.sqlcommenter*"]
+# The import path stays google.cloud.sqlcommenter, so upgrading needs no code change. google and
+# google.cloud are namespace packages shared with other google-* distributions.
+namespaces = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py", "tests.py"]
