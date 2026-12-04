@@ -7,7 +7,7 @@ namespace QueryDoctor.SqlCommenter.EFCore;
 /// </summary>
 public sealed class QueryTagInfo
 {
-    /// <summary>Source file path where the query originated.</summary>
+    /// <summary>Source file path where the query originated, sent in full with <c>/</c> separators.</summary>
     public string? FilePath { get; init; }
 
     /// <summary>Line number in the source file.</summary>
@@ -52,7 +52,8 @@ public sealed class QueryTagInfo
 
         if (!string.IsNullOrEmpty(FilePath))
         {
-            var normalizedPath = NormalizePath(FilePath);
+            // Never shortened: a path cut at src/ can name two files, and cannot be opened.
+            var normalizedPath = FilePath.Replace('\\', '/');
             var column = ColumnNumber > 0 ? ColumnNumber : 1;
             var location = LineNumber > 0
                 ? $"{normalizedPath}:{LineNumber}:{column}"
@@ -78,22 +79,6 @@ public sealed class QueryTagInfo
 
         var formattedPairs = pairs.Select(kvp => $"{EncodeKey(kvp.Key)}={EncodeValue(kvp.Value)}");
         return $"/*{string.Join(",", formattedPairs)}*/";
-    }
-
-    private static string NormalizePath(string path)
-    {
-        var srcIndex = path.IndexOf("src/", StringComparison.OrdinalIgnoreCase);
-        if (srcIndex == -1)
-        {
-            srcIndex = path.IndexOf("src\\", StringComparison.OrdinalIgnoreCase);
-        }
-
-        if (srcIndex >= 0)
-        {
-            return path[(srcIndex + 4)..].Replace('\\', '/');
-        }
-
-        return Path.GetFileName(path);
     }
 
     private static string EncodeKey(string key)
