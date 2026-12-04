@@ -31,3 +31,7 @@ Contains all the various `sqlcommenter-*` implementations.
   - [X] [Doctrine](php/sqlcommenter-doctrine/README.md)
 - [X] .NET
   - [X] [EF Core](dotnet/sqlcommenter-efcore/README.md)
+- [X] Go
+  - [X] [database/sql](go/sqlcommenter-sql/README.md), including GORM, ent, bun and sqlx on top of it
+  - [X] [pgx](go/sqlcommenter-sql/pgxcommenter/README.md)
+  - [X] [net/http, chi, gin, Echo and gorilla/mux](go/sqlcommenter-sql/README.md#route-and-method), route and method tags for the two above
