@@ -21,7 +21,7 @@ pip install 'query-doctor-sqlcommenter[django,opentelemetry]'
 
 Keys and values are encoded like JavaScript's `encodeURIComponent`, then `'` is escaped as
 `\'`, byte for byte as python/sqlcommenter-sqlalchemy and python/sqlcommenter-peewee do. When
-the driver %-formats the statement (psycopg2 and Django's backends, whenever there are
+the driver %-formats the statement (psycopg2, psycopg and Django's backends, whenever there are
 parameters), every `%` in the comment is sent as `%%`, so the database stores it once.
 
 ## Usage
@@ -84,9 +84,10 @@ app.add_middleware(SQLCommenterMiddleware)
 ```
 
 
-### Psycopg2
+### psycopg2
 
-Use the provided cursor factory to generate database cursors. All queries executed with such cursors will have the SQL comment prepended to them.
+Use the provided cursor factory to generate database cursors. All queries executed with such
+cursors will have the SQL comment appended to them.
 
 ```python
 import psycopg2
@@ -110,21 +111,50 @@ which will produce a backend log such as when viewed on Postgresql
 2019-05-28 02:33:25.287 PDT [57302] LOG:  statement: SELECT * FROM
 polls_question/*db_driver='psycopg2%3A2.9.10%20(dt%20dec%20pq3%20ext%20lo64)',
 dbapi_level='2.0',dbapi_threadsafety='2',driver_paramstyle='pyformat',
+file='%2Fsrv%2Fshop%2Fpolls.py%3A12%3A5',func_name='list_questions',
 libpq_version='170000',traceparent='00-5bd66ef5095369c7b0d1f8f4bd33716a-c532cb4098ac3dd2-01',
 tracestate='congo%3Dt61rcWkgMzE%2Crojo%3D00f067aa0ba902b7'*/
 ```
+
+`execute` and `executemany` are tagged. `file` and `func_name` are found as for Django, skipping
+psycopg2 and anything under `site-packages`, so a query sent through a library names the line of
+your code that called the library. To extend another cursor class, pass it as `base`, for example
+`CommenterCursorFactory(base=psycopg2.extras.RealDictCursor)`.
+
+### psycopg 3
+
+The same factory for psycopg 3, whose `execute`, `executemany` and `stream` are tagged, as is
+`Connection.execute`, which uses the connection's cursor factory:
+
+```python
+import psycopg
+from google.cloud.sqlcommenter.psycopg.extension import CommenterCursorFactory
+
+conn = psycopg.connect(..., cursor_factory=CommenterCursorFactory())
+
+# asyncio
+conn = await psycopg.AsyncConnection.connect(
+    ..., cursor_factory=CommenterCursorFactory(base=psycopg.AsyncCursor)
+)
+
+# named (server-side) cursors
+conn.server_cursor_factory = CommenterCursorFactory(base=psycopg.ServerCursor)
+```
+
+A `psycopg.sql.Composed` statement is tagged as the text psycopg would send. A bytes statement is
+sent unchanged.
 
 ## Options
 
 With Django, each option translates to a Django setting by uppercasing it and prepending `SQLCOMMENTER_`. For example, `with_framework` is controlled by the django setting `SQLCOMMENTER_WITH_FRAMEWORK`.
 
-| Options                   | Included by default? | Django                                                                                                                                                                       | psycopg2                                                                                                                                                                     |                          Notes                          |
+| Options                   | Included by default? | Django                                                                                                                                                                       | psycopg2, psycopg 3                                                                                                                                                          |                          Notes                          |
 | ------------------------- | :------------------: | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :-----------------------------------------------------: |
 | `with_framework`          |  :heavy_check_mark:  | [Django version](https://docs.djangoproject.com/en/stable/releases/)                                                                                                         | [Flask version](http://flask.pocoo.org/)                                                                                                                                     |
 | `with_controller`         |  :heavy_check_mark:  | [Django view](https://docs.djangoproject.com/en/stable/ref/urlresolvers/#django.urls.ResolverMatch.view_name)                                                                | [Flask endpoint](http://flask.pocoo.org/docs/1.0/api/#flask.Flask.endpoint)                                                                                                  |
 | `with_route`              |  :heavy_check_mark:  | [Django route](https://docs.djangoproject.com/en/stable/ref/urlresolvers/#django.urls.ResolverMatch.route)                                                                   | [Flask route](http://flask.pocoo.org/docs/1.0/api/#flask.Flask.route)                                                                                                        |
-| `with_method`             |  :heavy_check_mark:  | HTTP method, such as `GET`                                                                                                                                                   |                                                                                                                                                                              |
-| `with_file`               |  :heavy_check_mark:  | `file` and `func_name`: the line of your code that sent the query                                                                                                          |                                                                                                                                                                              |                                                         |
+| `with_method`             |  :heavy_check_mark:  | HTTP method, such as `GET`                                                                                                                                                   | Flask request method                                                                                                                                                         |
+| `with_file`               |  :heavy_check_mark:  | `file` and `func_name`: the line of your code that sent the query                                                                                                          | `file` and `func_name`: the line of your code that sent the query                                                                                                          |                                                         |
 | `with_app_name `          |                      | [Django app name](https://docs.djangoproject.com/en/stable/ref/urlresolvers/#django.urls.ResolverMatch.app_name)                                                             |                                                                                                                                                                              |
 | `with_opentelemetry`      |                      | [W3C TraceContext.Traceparent](https://www.w3.org/TR/trace-context/#traceparent-field), [W3C TraceContext.Tracestate](https://www.w3.org/TR/trace-context/#tracestate-field) | [[1]](#1-opentelemetry)[[2]](#2-traceparent/tracestate) |
 | `with_db_driver`          |                      | [Django DB engine](https://docs.djangoproject.com/en/stable/ref/settings/#engine)                                                                                            | [psycopg2 version](http://initd.org/psycopg/docs/)                                                                                                                           |
