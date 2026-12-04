@@ -60,28 +60,28 @@ public class QueryTagInfoTests
     }
 
     [Fact]
-    public void ToSqlComment_FilePathNormalization_StripsSrcPrefix()
+    public void ToSqlComment_SendsTheFullPath()
     {
+        // Cutting at src/ left a path that names two files when both have one under src/.
         var info = new QueryTagInfo { FilePath = "/home/user/project/src/Controllers/TestController.cs", LineNumber = 10, ColumnNumber = 1 };
         var comment = info.ToSqlComment(includeFrameworkVersion: false);
-        Assert.Contains("Controllers%2FTestController.cs", comment);
-        Assert.DoesNotContain("/home/user/project", comment);
+        Assert.Contains("file='%2Fhome%2Fuser%2Fproject%2Fsrc%2FControllers%2FTestController.cs%3A10%3A1'", comment);
     }
 
     [Fact]
-    public void ToSqlComment_FilePathNormalization_WindowsPaths()
+    public void ToSqlComment_WritesWindowsPathsWithForwardSlashes()
     {
         var info = new QueryTagInfo { FilePath = "C:\\Users\\dev\\project\\src\\Controllers\\TestController.cs", LineNumber = 10, ColumnNumber = 1 };
         var comment = info.ToSqlComment(includeFrameworkVersion: false);
-        Assert.Contains("Controllers%2FTestController.cs", comment);
+        Assert.Contains("file='C%3A%2FUsers%2Fdev%2Fproject%2Fsrc%2FControllers%2FTestController.cs%3A10%3A1'", comment);
     }
 
     [Fact]
-    public void ToSqlComment_FilePathNormalization_NoSrcFolder_UsesFilename()
+    public void ToSqlComment_KeepsAPathWithoutSrc()
     {
         var info = new QueryTagInfo { FilePath = "/home/user/project/Controllers/TestController.cs", LineNumber = 10, ColumnNumber = 1 };
         var comment = info.ToSqlComment(includeFrameworkVersion: false);
-        Assert.Contains("TestController.cs", comment);
+        Assert.Contains("file='%2Fhome%2Fuser%2Fproject%2FControllers%2FTestController.cs%3A10%3A1'", comment);
     }
 
     [Fact]
