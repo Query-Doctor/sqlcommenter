@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.querydoctor.sqlcommenter.mybatis.PurchaseMapper">
+  <resultMap id="purchase" type="com.querydoctor.sqlcommenter.mybatis.Purchase">
+    <id property="id" column="id"/>
+    <result property="status" column="status"/>
+    <association property="customer" column="customer_id" select="findCustomer" fetchType="lazy"/>
+  </resultMap>
+
+  <select id="findById" resultMap="purchase">
+    select id, status, customer_id from sqlc_purchase where id = #{id}
+  </select>
+
+  <select id="findCustomer" resultType="com.querydoctor.sqlcommenter.mybatis.Customer">
+    select id, name from sqlc_customer where id = #{id}
+  </select>
+
+  <select id="countFrom" statementType="STATEMENT" resultType="int">
+    select count(*) from ${table}
+  </select>
+
+  <select id="customerName" statementType="CALLABLE" resultType="string">
+    {call sqlc_customer_name(#{id, mode=IN, jdbcType=BIGINT})}
+  </select>
+</mapper>

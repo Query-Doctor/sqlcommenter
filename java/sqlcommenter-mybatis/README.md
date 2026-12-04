@@ -1,0 +1,100 @@
+# sqlcommenter-mybatis
+
+Adds a [SQLCommenter](https://google.github.io/sqlcommenter/) comment to every statement
+MyBatis sends, naming the file, line and method in your code that issued it.
+
+## Setup
+
+Register the interceptor as a plugin in `mybatis-config.xml`:
+
+```xml
+<plugins>
+  <plugin interceptor="com.querydoctor.sqlcommenter.mybatis.SqlCommenterInterceptor"/>
+</plugins>
+```
+
+Or on a `Configuration` you build in code:
+
+```java
+configuration.addInterceptor(new SqlCommenterInterceptor());
+```
+
+With mybatis-spring-boot-starter, declare it as a bean. The starter's auto-configuration hands
+every `Interceptor` bean to the `SqlSessionFactory` it builds:
+
+```java
+@Bean
+SqlCommenterInterceptor sqlCommenterInterceptor() {
+  return new SqlCommenterInterceptor();
+}
+```
+
+If your app defines its own `SqlSessionFactory` bean, the starter does not build one, and you add
+the interceptor to that factory yourself (`SqlSessionFactoryBean.setPlugins`).
+
+A query issued at line 42 of `com/acme/orders/OrderService.java`, inside `list`, reaches
+Postgres as:
+
+```sql
+select ... /*db_driver='mybatis',file='com%2Facme%2Forders%2FOrderService.java%3A42',func_name='OrderService.list'*/
+```
+
+The values are encoded the way the Node packages in this repository encode them, so a reader of
+one reads the other.
+
+## What it tags
+
+- `file`: the source file and line of the first stack frame that is your code. Frames from
+  MyBatis, mybatis-spring, MyBatis-Plus, PageHelper, Spring, JDBC drivers, connection pools, the
+  JDK, Kotlin's standard library and generated proxy classes (the mapper interface's JDK proxy,
+  MyBatis's lazy-loading proxies) are skipped, so a call to `orderMapper.findById(1)` names the
+  line that called the mapper. A Java stack frame carries the file name but no directory, so the
+  path is built from the class's package. When the class was loaded from a build directory
+  rather than a jar, the source set comes first: `src/test/java/...` for a class in
+  `target/test-classes` or `build/classes/java/test`. That is what lets a reader tell a query from
+  a test helper apart from one the app runs. There is no column.
+- `func_name`: `SimpleClassName.method`. A lambda is named after the method that holds it.
+- `db_driver`: always `mybatis`.
+
+A lazy-loaded association (`fetchType="lazy"`) is tagged with the line that touched it, so an
+N+1 names the loop that causes it. A statement that already ends in a comment is sent unchanged.
+
+The interceptor hooks `StatementHandler.prepare` and gives MyBatis a connection that appends the
+comment to the SQL it prepares or executes. The SQL MyBatis keeps (`BoundSql`) is not changed, so
+its local cache, statement reuse and batching key on the same text as without the interceptor.
+
+The comment differs per call site, so a query issued from several places reaches the JDBC driver
+as several SQL strings, each with its own entry in the driver's prepared-statement cache. Repeated
+calls from one place share one string. pg_stat_statements ignores comments when it groups
+queries, so its entries do not multiply.
+
+## Limits
+
+- `useGeneratedKeys` on Postgres: MyBatis asks the driver for the generated keys, and the
+  Postgres JDBC driver appends `RETURNING` after the comment. The comment then no longer ends the
+  statement, and Query Doctor does not read it.
+- `statementType="CALLABLE"` with JDBC escape syntax (`{call fn(#{id})}`) on Postgres: the JDBC
+  driver rewrites the call into a `select` and drops what follows the closing brace, so the
+  statement runs without the comment.
+- `ExecutorType.REUSE` keeps one JDBC statement per SQL text for the life of a session, so a
+  second call site in the same session sends the statement the first one prepared, with the
+  first one's line.
+- `ExecutorType.BATCH` sends consecutive identical statements as one JDBC batch, tagged with the
+  line that started it.
+- `SqlRunner` and SQL run on `SqlSession.getConnection()` bypass MyBatis plugins and are not
+  tagged.
+
+## Versions
+
+Java 17 or later. Tested with MyBatis 3.6.0 (mybatis-spring-boot-starter 4.1, Spring Boot 4.1)
+and MyBatis 3.5.19 (starter 3.0.5, Spring Boot 3.5), on JDK 17 and 25, against Postgres 17.
+
+## Tests
+
+```shell
+mvn test              # MyBatis 3.6
+mvn test -Pmybatis35  # MyBatis 3.5
+```
+
+The end-to-end tests need a Postgres with `pg_stat_statements` loaded, named in
+`SQLCOMMENTER_PG` as `user:password@host:port/db`; without it they are skipped.
