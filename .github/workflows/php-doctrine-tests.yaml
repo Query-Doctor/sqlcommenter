@@ -21,13 +21,16 @@ jobs:
         # Each maintained DBAL and ORM pairing on the lowest and highest PHP the package
         # supports. `lazy` lists the lazy-loading modes the ORM must build there: ORM 2
         # generates proxy classes or lazy ghosts, ORM 3 uses lazy ghosts, and from PHP 8.4
-        # also native lazy objects. The tests fail if one goes missing.
+        # also native lazy objects. The tests fail if one goes missing. `symfony` is the
+        # version the request-key tests' kernel runs on, one row per maintained major;
+        # Symfony 8 removed lazy ghosts, so its row builds native lazy objects only.
         include:
-          - { php: "8.2", dbal: "^3.10", orm: "^2.20", lazy: "generated,ghost" }
-          - { php: "8.5", dbal: "^3.10", orm: "^2.20", lazy: "generated,ghost" }
-          - { php: "8.2", dbal: "^3.10", orm: "^3.0", lazy: "ghost" }
-          - { php: "8.2", dbal: "^4.0", orm: "^3.0", lazy: "ghost" }
-          - { php: "8.5", dbal: "^4.0", orm: "^3.0", lazy: "ghost,native" }
+          - { php: "8.2", dbal: "^3.10", orm: "^2.20", symfony: "^6.4", lazy: "generated,ghost" }
+          - { php: "8.5", dbal: "^3.10", orm: "^2.20", symfony: "^7.4", lazy: "generated,ghost" }
+          - { php: "8.2", dbal: "^3.10", orm: "^3.0", symfony: "^7.4", lazy: "ghost" }
+          - { php: "8.2", dbal: "^4.0", orm: "^3.0", symfony: "^7.4", lazy: "ghost" }
+          - { php: "8.5", dbal: "^4.0", orm: "^3.0", symfony: "^7.4", lazy: "ghost,native" }
+          - { php: "8.5", dbal: "^4.0", orm: "^3.0", symfony: "^8.0", lazy: "native" }
     services:
       postgres:
         image: postgres:17
@@ -64,9 +67,10 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ${{ steps.composer-cache.outputs.dir }}
-          key: composer-${{ matrix.php }}-${{ matrix.dbal }}-${{ matrix.orm }}-${{ hashFiles('php/sqlcommenter-doctrine/composer.json') }}
-          restore-keys: composer-${{ matrix.php }}-${{ matrix.dbal }}-${{ matrix.orm }}-
+          key: composer-${{ matrix.php }}-${{ matrix.dbal }}-${{ matrix.orm }}-${{ matrix.symfony }}-${{ hashFiles('php/sqlcommenter-doctrine/composer.json') }}
+          restore-keys: composer-${{ matrix.php }}-${{ matrix.dbal }}-${{ matrix.orm }}-${{ matrix.symfony }}-
       - run: composer require --no-interaction --no-update "doctrine/dbal:${{ matrix.dbal }}"
       - run: composer require --dev --no-interaction --no-update "doctrine/orm:${{ matrix.orm }}"
+      - run: composer require --dev --no-interaction --no-update "symfony/framework-bundle:${{ matrix.symfony }}" "symfony/routing:${{ matrix.symfony }}" "symfony/http-foundation:${{ matrix.symfony }}" "symfony/var-exporter:${{ matrix.symfony }}"
       - run: composer update --no-interaction --no-progress
       - run: vendor/bin/phpunit

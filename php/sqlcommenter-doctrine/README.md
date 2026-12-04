@@ -105,7 +105,7 @@ on the first statement of each request.
 
 PHP 8.2 or later, DBAL 3.10 or 4. Tested against Postgres 17 with ORM 2.20 on DBAL 3, and ORM 3 on
 DBAL 3 and 4, in each of the ORM's lazy-loading modes. `route` and `method` are tested in a
-Symfony kernel with DoctrineBundle, on Symfony 6.4 and 7.4.
+Symfony kernel with DoctrineBundle, on Symfony 6.4, 7.4 and 8.
 
 ## Tests
 
