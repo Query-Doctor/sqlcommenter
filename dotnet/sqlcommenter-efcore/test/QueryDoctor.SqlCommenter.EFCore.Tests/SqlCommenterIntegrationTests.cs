@@ -77,6 +77,17 @@ public class SqlCommenterIntegrationTests : IDisposable
         Assert.Contains("func_name='SqlCommenterIntegrationTests.StackInspection_TagsTheLineThatRanAnAsyncQuery'", sql);
     }
 
+    [Fact]
+    public async Task StackInspection_TagsTheLineThatSavedChanges()
+    {
+        var (context, captor) = CreateContext(o => o.EnableStackInspection = true);
+        context.Items.Add(new TestItem { Name = "Test" });
+        var line = Line() + 1;
+        await context.SaveChangesAsync();
+        var sql = captor.CapturedCommands.First(c => c.Contains("INSERT"));
+        Assert.Contains($"file='{Uri.EscapeDataString(ThisFile())}%3A{line}%3A", sql);
+    }
+
     private static int Line([CallerLineNumber] int line = 0) => line;
 
     private static string ThisFile([CallerFilePath] string file = "") => file;
