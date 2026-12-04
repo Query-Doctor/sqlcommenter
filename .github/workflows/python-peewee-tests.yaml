@@ -6,9 +6,11 @@ on:
       - master
     paths:
       - python/sqlcommenter-peewee/**
+      - python/sqlcommenter-python/**
   pull_request:
     paths:
       - python/sqlcommenter-peewee/**
+      - python/sqlcommenter-python/**
 
 jobs:
   test:
@@ -20,6 +22,13 @@ jobs:
         python-version: ["3.9", "3.13"]
         # 4.x is the maintained line. 3.19 is the last 3.x release: unmaintained, but the hook is the same.
         peewee-version: ["3.19.0", "4.*"]
+        # These rows run without python/sqlcommenter-python, so the request keys stay optional.
+        request-keys: [false]
+        include:
+          # Peewee 4, so the async FastAPI endpoint runs too.
+          - python-version: "3.13"
+            peewee-version: "4.*"
+            request-keys: true
     services:
       postgres:
         image: postgres:17
@@ -48,6 +57,13 @@ jobs:
           until docker exec ${{ job.services.postgres.id }} pg_isready -U postgres; do sleep 1; done
           docker exec ${{ job.services.postgres.id }} psql -U postgres -c "CREATE EXTENSION pg_stat_statements"
       - run: pip install -e '.[test]' "peewee==${{ matrix.peewee-version }}"
+        working-directory: ./python/sqlcommenter-peewee
+      # The request-key tests read Flask and FastAPI requests through python/sqlcommenter-python.
+      # opentelemetry-api 1.46.0 made get_logger's optional arguments keyword-only
+      # (open-telemetry/opentelemetry-python#5934); FastAPI 0.165.1 still passes them
+      # positionally and fails every request.
+      - if: matrix.request-keys
+        run: pip install -e ../sqlcommenter-python flask fastapi httpx 'opentelemetry-api<1.46'
         working-directory: ./python/sqlcommenter-peewee
       - run: python -m pytest
         working-directory: ./python/sqlcommenter-peewee
