@@ -146,7 +146,7 @@ Integrations in this repository, checked against sections 1 and 2 on the draft d
 | PHP: Eloquent, Doctrine | absolute | none | yes | yes; `route` and `method` from Laravel's matched route, and from Symfony's main request when the Doctrine middleware is autowired |
 | Ruby: Rails (Active Record) | absolute | none | yes | yes |
 | Go: database/sql, GORM, pgx; `route` and `method` from net/http, chi, gin, Echo v4, gorilla/mux | relative to the main module root, else absolute | none | yes | yes |
-| Rust: sqlx | relative to the cargo workspace root | yes | yes | yes |
+| Rust: sqlx, tokio-postgres, diesel, sea-orm; `route` and `method` from the axum and actix-web middleware | relative to the cargo workspace root | yes | yes | yes |
 | Inherited from Google: Knex, Sequelize, Django, psycopg2, Spring, Laravel (`sqlcommenter-php`) | not sent | | | no: no `file` |
 
 The Go and Rust paths are relative to the module or workspace root, which is the repository root
