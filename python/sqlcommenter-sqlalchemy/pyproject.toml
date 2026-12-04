@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "query-doctor-sqlcommenter-sqlalchemy"
+version = "0.1.0"
+description = "Tag every SQLAlchemy statement with the file and line that issued it, as SQLCommenter comments."
+readme = "README.md"
+license = { text = "Apache-2.0" }
+requires-python = ">=3.9"
+dependencies = ["sqlalchemy>=2.0"]
+
+[project.optional-dependencies]
+test = ["pytest", "greenlet", "psycopg2-binary", "psycopg[binary]", "asyncpg"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
