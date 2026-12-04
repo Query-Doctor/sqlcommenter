@@ -96,6 +96,20 @@ func TestSkipFrame(t *testing.T) {
 		{"gorm.io/gorm/callbacks.Query", "/go/pkg/mod/gorm.io/gorm@v1.31.2/callbacks/query.go", true},
 		{"gorm.io/driver/postgres.Dialector.Initialize", "/go/pkg/mod/gorm.io/driver/postgres@v1.6.3/postgres.go", true},
 		{"gorm.io2/x.F", "/x/f.go", false},
+		// ent, the migration library under it, bun and sqlx are skipped by default.
+		{"entgo.io/ent/dialect/sql.Conn.Query", "/go/pkg/mod/entgo.io/ent@v0.14.6/dialect/sql/driver.go", true},
+		{"entgo.io/ent/dialect/sql/sqlgraph.QueryNodes", "/go/pkg/mod/entgo.io/ent@v0.14.6/dialect/sql/sqlgraph/graph.go", true},
+		{"entgo.io/ent.QuerierFunc.Query", "/go/pkg/mod/entgo.io/ent@v0.14.6/ent.go", true},
+		{"ariga.io/atlas/sql/postgres.(*inspect).InspectSchema", "/go/pkg/mod/ariga.io/atlas@v0.36.2/sql/postgres/inspect_oss.go", true},
+		{"github.com/uptrace/bun.(*SelectQuery).Scan", "/go/pkg/mod/github.com/uptrace/bun@v1.3.0/query_select.go", true},
+		{"github.com/uptrace/bun.(*DB).RunInTx", "/go/pkg/mod/github.com/uptrace/bun@v1.3.0/db.go", true},
+		{"github.com/uptrace/bun/dialect/pgdialect.(*Dialect).AppendTime", "/go/pkg/mod/github.com/uptrace/bun/dialect/pgdialect@v1.3.0/dialect.go", true},
+		{"github.com/jmoiron/sqlx.(*DB).GetContext", "/go/pkg/mod/github.com/jmoiron/sqlx@v1.4.0/sqlx_context.go", true},
+		{"github.com/jmoiron/sqlx/reflectx.(*Mapper).TraversalsByName", "/go/pkg/mod/github.com/jmoiron/sqlx@v1.4.0/reflectx/reflect.go", true},
+		{"entgo.io2/x.F", "/x/f.go", false},
+		{"ariga.io/atlasx.F", "/x/f.go", false},
+		{"github.com/uptrace/bunrouter.(*Router).ServeHTTP", "/x/router.go", false},
+		{"github.com/jmoiron/sqlx2.F", "/x/f.go", false},
 		// The standard library is never the caller.
 		{"testing.tRunner", "/go/src/testing/testing.go", true},
 		{"net/http.HandlerFunc.ServeHTTP", "/go/src/net/http/server.go", true},
@@ -125,6 +139,50 @@ func TestDotlessMainModuleIsApplicationCode(t *testing.T) {
 		if got := r.SkipFrame(runtime.Frame{Function: fn, File: "/x/x.go"}); got != skip {
 			t.Errorf("SkipFrame(%s) = %v, want %v", fn, got, skip)
 		}
+	}
+}
+
+// In a program built with ent, the code ent generates is skipped: the package
+// named ent and the packages directly below it, except the hand-written
+// schema package. Only the path below the main module root counts, so a
+// module itself named .../ent keeps its packages.
+func TestEntGeneratedCode(t *testing.T) {
+	cases := []struct {
+		mainPath, fn string
+		skip         bool
+	}{
+		{"github.com/acme/shop", "github.com/acme/shop/ent.(*CustomerQuery).sqlAll", true},
+		{"github.com/acme/shop", "github.com/acme/shop/ent.withInterceptors[...]", true},
+		{"github.com/acme/shop", "github.com/acme/shop/ent.(*txDriver).Query", true},
+		{"github.com/acme/shop", "github.com/acme/shop/ent/migrate.(*Schema).Create", true},
+		{"github.com/acme/shop", "github.com/acme/shop/ent/hook.CustomerFunc.Mutate", true},
+		{"github.com/acme/shop", "github.com/acme/shop/internal/ent.(*Client).Tx", true},
+		// Another module's generated code, as in a repository of several modules.
+		{"github.com/acme/shop", "github.com/acme/shop/db/ent.(*Client).Tx", true},
+		{"github.com/acme/api", "github.com/acme/models/ent/privacy.QueryRuleFunc.EvalQuery", true},
+		// Hand-written: the schema package and anything deeper.
+		{"github.com/acme/shop", "github.com/acme/shop/ent/schema.Customer.Hooks.func1", false},
+		{"github.com/acme/shop", "github.com/acme/shop/ent/schema/mixin.AuditMixin.Hooks.func1", false},
+		{"github.com/acme/shop", "github.com/acme/shop/billing.(*Service).SignUp", false},
+		{"github.com/acme/shop", "github.com/acme/shop/entry.Load", false},
+		{"github.com/acme/shop", "github.com/acme/shop/rent.Load", false},
+		// The module named ent: its root and its packages are application code.
+		{"github.com/acme/ent", "github.com/acme/ent.Run", false},
+		{"github.com/acme/ent", "github.com/acme/ent/billing.(*Service).SignUp", false},
+		{"github.com/acme/ent", "github.com/acme/ent/ent.(*Client).Tx", true},
+	}
+	for _, c := range cases {
+		r := New(Config{Driver: "database/sql"})
+		r.mainPath, r.usesEnt = c.mainPath, true
+		if got := r.SkipFrame(runtime.Frame{Function: c.fn, File: "/x/x.go"}); got != c.skip {
+			t.Errorf("main module %s: SkipFrame(%s) = %v, want %v", c.mainPath, c.fn, got, c.skip)
+		}
+	}
+	// Without ent in the build, a package named ent is application code.
+	r := New(Config{Driver: "database/sql"})
+	r.mainPath, r.usesEnt = "github.com/acme/shop", false
+	if r.SkipFrame(runtime.Frame{Function: "github.com/acme/shop/ent.Load", File: "/x/x.go"}) {
+		t.Error("package ent skipped in a program built without ent")
 	}
 }
 
