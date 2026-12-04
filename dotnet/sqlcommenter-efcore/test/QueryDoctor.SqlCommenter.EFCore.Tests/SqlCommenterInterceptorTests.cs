@@ -100,6 +100,21 @@ public class SqlCommenterInterceptorTests
         Assert.Equal(expected, command.CommandText);
     }
 
+    [Theory]
+    [InlineData("/*+ IndexScan(t) */ SELECT 1", "/*+ IndexScan(t) */ SELECT 1 /*action='Test',db_driver='efcore'*/")]
+    [InlineData("-- list /* all */ items\n\nSELECT 1", "-- list /* all */ items\n\nSELECT 1 /*action='Test',db_driver='efcore'*/")]
+    [InlineData("SELECT 1 /* mine */;", "SELECT 1 /* mine */;")]
+    [InlineData("SELECT 1 /* mine */ ", "SELECT 1 /* mine */ ")]
+    public void OnlyATrailingCommentLeavesTheStatementUnchanged(string sql, string expected)
+    {
+        var interceptor = new SqlCommenterInterceptor(new SqlCommenterOptions { EnableStackInspection = false, IncludeFrameworkVersion = false });
+        var command = CreateMockCommand(sql);
+        QueryTaggingContext.Current = new QueryTagInfo { Action = "Test" };
+        try { interceptor.ReaderExecuting(command, null!, default); }
+        finally { QueryTaggingContext.Current = null; }
+        Assert.Equal(expected, command.CommandText);
+    }
+
     [Fact]
     public void PreservesOriginalSql()
     {

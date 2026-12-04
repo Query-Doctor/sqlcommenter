@@ -115,6 +115,21 @@ public sealed class PostgresEndToEndTests : IDisposable
     }
 
     [PostgresFact]
+    public async Task AQueryCarryingATagWithCommentIsTagged()
+    {
+        var line = Line() + 1;
+        var names = await _db.Customers.TagWith("list /* all */ customers").Select(c => c.Name).ToListAsync();
+
+        Assert.Equal(2, names.Count);
+        var text = Recorded("sqlc_ef_customer");
+        _output.WriteLine("TagWith query stored: " + text);
+        Assert.StartsWith("-- list /* all */ customers", text);
+        var tags = ReadTags(text);
+        Assert.Equal((ThisFile(), line), CallSite(tags["file"]));
+        Assert.Equal("PostgresEndToEndTests.AQueryCarryingATagWithCommentIsTagged", tags["func_name"]);
+    }
+
+    [PostgresFact]
     public async Task RawSqlEndingInASemicolonKeepsTheComment()
     {
         var line = Line() + 1;
