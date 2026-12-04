@@ -3,7 +3,10 @@
 Python modules for popular projects that add meta info to your SQL queries as comments.
 
  * [Django](#django)
- * [Psycopg2](#psycopg2)
+ * [Flask](#flask)
+ * [FastAPI](#fastapi)
+ * [psycopg2](#psycopg2)
+ * [psycopg 3](#psycopg-3)
 
 ## Install
 
@@ -15,7 +18,7 @@ Python 3.9 or later; Django 5.2 needs 3.10, Django 6 needs 3.12. Install the ext
 framework or driver, plus `opentelemetry` to record the trace context:
 
 ```shell
-pip install 'query-doctor-sqlcommenter[django]'     # or flask, fastapi, psycopg2
+pip install 'query-doctor-sqlcommenter[django]'     # or flask, fastapi, psycopg2, psycopg
 pip install 'query-doctor-sqlcommenter[django,opentelemetry]'
 ```
 
@@ -69,6 +72,12 @@ untagged.
 
 If you want the OpenTelemetry attributes included, you must set the
 ``SQLCOMMENTER_WITH_OPENTELEMETRY`` setting to ``True``.
+
+### Flask
+
+Flask 3. Nothing to register: inside a Flask request, the psycopg2 and psycopg cursors add
+`framework`, the view's endpoint as `controller`, its URL rule as `route`, and the HTTP
+`method`.
 
 ### FastAPI
 
