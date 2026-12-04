@@ -11,6 +11,7 @@ import sys
 import peewee
 
 from ._caller import find_caller
+from ._request import request_tags
 from ._serialize import already_has_trailing_comment, append_comment, serialize_tags
 
 __all__ = ["instrument"]
@@ -67,6 +68,7 @@ def _tag(sql, double_percent):
         tags.append(("file", caller.file))
         if caller.func_name is not None:
             tags.append(("func_name", caller.func_name))
+    tags.extend(request_tags())
     comment = serialize_tags(tags)
     if double_percent:
         comment = comment.replace("%", "%%")

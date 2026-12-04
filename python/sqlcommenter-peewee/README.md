@@ -42,6 +42,23 @@ the line that touched it.
 
 A statement that already ends in a comment is sent unchanged.
 
+## Request keys
+
+With [query-doctor-sqlcommenter](../sqlcommenter-python/README.md) installed, a statement sent
+inside a Flask request, or a FastAPI request served through its `SQLCommenterMiddleware`, also
+carries the request's `route`, `method`, `controller` (the Flask endpoint or FastAPI route name)
+and `framework`. This package does not depend on it; without it there are no request keys.
+This holds in FastAPI's sync endpoints, and in async endpoints that query through Peewee 4's
+`AsyncPostgresqlDatabase`.
+
+```python
+from fastapi import FastAPI
+from google.cloud.sqlcommenter.fastapi import SQLCommenterMiddleware
+
+app = FastAPI()
+app.add_middleware(SQLCommenterMiddleware)
+```
+
 ## What it does not tag
 
 The hook is `Database.execute_sql`, which every model query, `Model.raw` and direct
@@ -59,6 +76,13 @@ through Peewee 4's `playhouse.pwasyncio`.
 ```shell
 python -m venv .venv && .venv/bin/pip install -e '.[test]'
 .venv/bin/python -m pytest
+```
+
+The request-key tests are skipped unless query-doctor-sqlcommenter is installed, with Flask and
+FastAPI. opentelemetry-api 1.46 breaks every FastAPI 0.165 request, so pin it below that:
+
+```shell
+.venv/bin/pip install -e ../sqlcommenter-python flask fastapi httpx 'opentelemetry-api<1.46'
 ```
 
 The end-to-end tests need a Postgres with `pg_stat_statements` loaded, named in
