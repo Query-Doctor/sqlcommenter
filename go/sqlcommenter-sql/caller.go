@@ -30,6 +30,7 @@ type resolver struct {
 	modRoot      string
 	cwd          string
 	driverOnly   string
+	noCache      bool // benchmark only
 	// sites caches, per program counter, either "every frame at this PC is
 	// skipped" or the comment for the first application frame at this PC. A
 	// PC is a code address, so the cache is bounded by the size of the binary.
@@ -81,6 +82,9 @@ func findModuleRoot(dir string) string {
 // comment returns the tag comment for the current call stack. skip counts the
 // frames above the caller of comment to leave out without inspecting them.
 func (r *resolver) comment(skip int) string {
+	if r.noCache {
+		return r.commentUncached(skip + 1)
+	}
 	// Unwinding costs per frame and stops when the buffer is full. The
 	// application frame is usually within the first 16, so look there before
 	// unwinding the rest of a deep stack.
