@@ -39,8 +39,8 @@ import org.springframework.web.context.request.RequestContextHolder;
  */
 @EnabledIfEnvironmentVariable(named = "SQLCOMMENTER_PG", matches = ".+")
 class PostgresEndToEndTest {
-  static final String DIR = "src/test/java/com/querydoctor/sqlcommenter/mybatis/";
-  static final String FILE = DIR + "PostgresEndToEndTest.java";
+  static final String FILE =
+      SourcePathsTest.moduleFile("src/test/java/com/querydoctor/sqlcommenter/mybatis/PostgresEndToEndTest.java");
 
   static SqlSessionFactory factory;
 

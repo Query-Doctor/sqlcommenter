@@ -1,6 +1,5 @@
 package com.querydoctor.sqlcommenter.mybatis;
 
-import java.security.CodeSource;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
@@ -54,39 +53,19 @@ final class CallerFinder {
           SqlCommenterInterceptor.class.getName(),
           TaggingConnection.class.getName());
 
-  private static final ClassValue<String> SOURCE_ROOTS =
-      new ClassValue<>() {
-        @Override
-        protected String computeValue(Class<?> type) {
-          String location = null;
-          try {
-            CodeSource source = type.getProtectionDomain().getCodeSource();
-            if (source != null && source.getLocation() != null) {
-              location = source.getLocation().toString();
-            }
-          } catch (SecurityException ignored) {
-            // No location: the path starts at the package.
-          }
-          return location;
-        }
-      };
-
   static Optional<Caller> find() {
     return WALKER.walk(
         frames ->
-            find(
-                frames,
-                frame ->
-                    sourceRoot(SOURCE_ROOTS.get(frame.getDeclaringClass()), frame.getFileName())));
+            find(frames, frame -> SourcePaths.of(frame.getDeclaringClass(), frame.getFileName())));
   }
 
   static Optional<Caller> find(
-      Stream<StackWalker.StackFrame> frames, Function<StackWalker.StackFrame, String> sourceRootOf) {
+      Stream<StackWalker.StackFrame> frames, Function<StackWalker.StackFrame, String> pathOf) {
     return frames
         .filter(frame -> isAppClass(frame.getClassName()))
         .filter(frame -> frame.getFileName() != null && frame.getLineNumber() > 0)
         .findFirst()
-        .map(frame -> new Caller(file(frame, sourceRootOf.apply(frame)), funcName(frame)));
+        .map(frame -> new Caller(file(frame, pathOf.apply(frame)), funcName(frame)));
   }
 
   static boolean isAppClass(String className) {
@@ -99,11 +78,9 @@ final class CallerFinder {
     return !OWN_CLASSES.contains(className);
   }
 
-  private static String file(StackWalker.StackFrame frame, String sourceRoot) {
-    String className = frame.getClassName();
-    int dot = className.lastIndexOf('.');
-    String directory = dot < 0 ? "" : className.substring(0, dot).replace('.', '/') + "/";
-    return sourceRoot + directory + frame.getFileName() + ":" + frame.getLineNumber();
+  /** Null without a path: SPEC.md forbids sending the package path alone. */
+  private static String file(StackWalker.StackFrame frame, String path) {
+    return path == null ? null : path + ":" + frame.getLineNumber();
   }
 
   private static final Pattern LAMBDA = Pattern.compile("lambda\\$(.+)\\$\\d+");
@@ -117,34 +94,5 @@ final class CallerFinder {
     Matcher lambda = LAMBDA.matcher(method);
     if (lambda.matches()) method = lambda.group(1);
     return simple + "." + method;
-  }
-
-  // target/classes, target/test-classes (Maven) and build/classes/<language>/<set> (Gradle).
-  private static final Pattern MAVEN = Pattern.compile(".*/target/(test-)?classes/?$");
-  private static final Pattern GRADLE = Pattern.compile(".*/build/classes/[^/]+/([^/]+)/?$");
-
-  /**
-   * The source set a class was compiled from, when it was loaded from a build directory:
-   * {@code src/test/java/} for target/test-classes. Tests run from there, so this is what lets a
-   * reader tell a test helper's query from the app's. Classes from a jar get no prefix.
-   */
-  static String sourceRoot(String location, String fileName) {
-    if (location == null || !location.startsWith("file:")) return "";
-    String set;
-    Matcher maven = MAVEN.matcher(location);
-    Matcher gradle = GRADLE.matcher(location);
-    if (maven.matches()) {
-      set = maven.group(1) == null ? "main" : "test";
-    } else if (gradle.matches()) {
-      set = gradle.group(1);
-    } else {
-      return "";
-    }
-    return "src/" + set + "/" + language(fileName) + "/";
-  }
-
-  private static String language(String fileName) {
-    String extension = fileName.substring(fileName.lastIndexOf('.') + 1);
-    return extension.equals("kt") ? "kotlin" : extension;
   }
 }

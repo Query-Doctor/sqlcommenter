@@ -13,7 +13,10 @@ import org.junit.jupiter.api.Test;
 
 class SqlCommenterInterceptorTest {
   static final String FILE =
-      "src%2Ftest%2Fjava%2Fcom%2Fquerydoctor%2Fsqlcommenter%2Fmybatis%2FSqlCommenterInterceptorTest.java%3A";
+      Comments.encodeUriComponent(
+          SourcePathsTest.moduleFile(
+                  "src/test/java/com/querydoctor/sqlcommenter/mybatis/SqlCommenterInterceptorTest.java")
+              + ":");
 
   /** The SQL strings that reached the connection, through any JDBC call that takes one. */
   final List<String> sent = new ArrayList<>();

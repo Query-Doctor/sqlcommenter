@@ -53,7 +53,7 @@ public class SqlCommenterInterceptor implements Interceptor {
     CallerFinder.find()
         .ifPresent(
             caller -> {
-              tags.add(Map.entry("file", caller.file()));
+              if (caller.file() != null) tags.add(Map.entry("file", caller.file()));
               tags.add(Map.entry("func_name", caller.funcName()));
             });
     return Comments.serialize(tags);
