@@ -30,20 +30,36 @@ internal static partial class CallerFinder
 
     private static readonly ConditionalWeakTable<Assembly, string> AssemblyNames = new();
 
-    public static Frame? Find(int maxDepth) =>
-        Find(new StackTrace(fNeedFileInfo: true).GetFrames().Take(maxDepth).Select(ToFrame));
+    public static Frame? Find(int maxDepth, Type? via = null) =>
+        Find(new StackTrace(fNeedFileInfo: true).GetFrames().Take(maxDepth).Select(ToFrame), via);
 
-    public static Frame? Find(IEnumerable<Frame> frames)
+    /// <param name="frames">The stack, innermost frame first.</param>
+    /// <param name="via">
+    /// When set, the app frame counts only if a method of this type, or of a type nested in it,
+    /// ran between it and the top of the stack.
+    /// </param>
+    public static Frame? Find(IEnumerable<Frame> frames, Type? via = null)
     {
+        var passedVia = via is null;
         foreach (var frame in frames)
         {
+            if (!passedVia && IsIn(frame, via!)) passedVia = true;
             // A frame with no type is a dynamic method, such as a query shaper EF Core compiled.
             if (frame.Assembly is null || frame.Type is null || IsLibrary(frame.Assembly)) continue;
             // The first app frame is the call site even when it has no file: a deeper frame
             // that has one is the code that called the call site, which would mislead.
-            return frame;
+            return passedVia ? frame : null;
         }
         return null;
+    }
+
+    private static bool IsIn(Frame frame, Type type)
+    {
+        for (var declaring = frame.Source?.DeclaringType; declaring is not null; declaring = declaring.DeclaringType)
+        {
+            if (type.IsAssignableFrom(declaring)) return true;
+        }
+        return false;
     }
 
     private static bool IsLibrary(string assembly)

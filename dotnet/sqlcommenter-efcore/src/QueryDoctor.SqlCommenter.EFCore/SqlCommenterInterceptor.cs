@@ -1,5 +1,8 @@
 using System.Data.Common;
+using System.Runtime.CompilerServices;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace QueryDoctor.SqlCommenter.EFCore;
 
@@ -7,9 +10,26 @@ namespace QueryDoctor.SqlCommenter.EFCore;
 /// EF Core command interceptor that appends SQLCommenter-formatted comments to queries.
 /// Comments include source file location and method name for debugging and profiling.
 /// </summary>
-public class SqlCommenterInterceptor : DbCommandInterceptor
+public class SqlCommenterInterceptor : DbCommandInterceptor, IDbConnectionInterceptor, ISaveChangesInterceptor
 {
     private readonly SqlCommenterOptions _options;
+
+    // The caller is read when EF Core creates the command, kept here, and written into the
+    // command text when it executes. An await that yields before the command is created leaves
+    // a stack without the app's frames, and two callers stand in for it:
+    // - For a reader, EF Core awaits opening the connection inside RelationalCommand, before it
+    //   creates the command. The caller seen as that open began is used for the first command
+    //   on that connection. An open the app makes itself is not inside RelationalCommand and is
+    //   not used, since the next command may come from another line.
+    // - An async SaveChanges can await opening the connection, beginning a transaction and
+    //   earlier batches. The caller seen as it began is used for its commands until it ends.
+    private readonly ConditionalWeakTable<DbConnection, QueryTagInfo> _openingCallers = new();
+    private readonly ConditionalWeakTable<DbContext, QueryTagInfo> _savingCallers = new();
+    private readonly ConditionalWeakTable<DbCommand, QueryTagInfo> _commandCallers = new();
+
+    // Recorded for a command whose caller was looked for and not found, so that it is not looked
+    // for again at execution, where the stack may hold unrelated frames.
+    private static readonly QueryTagInfo NoCaller = new();
 
     /// <summary>
     /// Initializes a new instance of <see cref="SqlCommenterInterceptor"/>.
@@ -18,6 +38,78 @@ public class SqlCommenterInterceptor : DbCommandInterceptor
     public SqlCommenterInterceptor(SqlCommenterOptions? options = null)
     {
         _options = options ?? new SqlCommenterOptions();
+    }
+
+    /// <inheritdoc />
+    public override DbCommand CommandCreated(CommandEndEventData eventData, DbCommand result)
+    {
+        if (!_options.Enabled || !_options.EnableStackInspection)
+            return result;
+
+        var caller = InspectStackForCallerInfo();
+        var connection = result.Connection ?? eventData?.Connection;
+        if (connection != null && _openingCallers.TryGetValue(connection, out var opening))
+        {
+            _openingCallers.Remove(connection);
+            caller ??= opening;
+        }
+        if (caller == null && eventData?.Context is { } context && _savingCallers.TryGetValue(context, out var saving))
+        {
+            caller = saving;
+        }
+        _commandCallers.AddOrUpdate(result, caller ?? NoCaller);
+        return result;
+    }
+
+    ValueTask<InterceptionResult> IDbConnectionInterceptor.ConnectionOpeningAsync(
+        DbConnection connection, ConnectionEventData eventData, InterceptionResult result,
+        CancellationToken cancellationToken)
+    {
+        // A synchronous open never leaves the app's frames, so only the async one is watched.
+        if (_options.Enabled && _options.EnableStackInspection)
+        {
+            if (InspectStackForCallerInfo(via: typeof(RelationalCommand)) is { } caller) _openingCallers.AddOrUpdate(connection, caller);
+            else _openingCallers.Remove(connection);
+        }
+        return new ValueTask<InterceptionResult>(result);
+    }
+
+    ValueTask<InterceptionResult<int>> ISaveChangesInterceptor.SavingChangesAsync(
+        DbContextEventData eventData, InterceptionResult<int> result, CancellationToken cancellationToken)
+    {
+        // A synchronous SaveChanges never leaves the app's frames, so only the async one is watched.
+        if (_options.Enabled && _options.EnableStackInspection && eventData.Context is { } context)
+        {
+            if (InspectStackForCallerInfo() is { } caller) _savingCallers.AddOrUpdate(context, caller);
+            else _savingCallers.Remove(context);
+        }
+        return new ValueTask<InterceptionResult<int>>(result);
+    }
+
+    ValueTask<int> ISaveChangesInterceptor.SavedChangesAsync(
+        SaveChangesCompletedEventData eventData, int result, CancellationToken cancellationToken)
+    {
+        EndSaving(eventData.Context);
+        return new ValueTask<int>(result);
+    }
+
+    Task ISaveChangesInterceptor.SaveChangesFailedAsync(
+        DbContextErrorEventData eventData, CancellationToken cancellationToken)
+    {
+        EndSaving(eventData.Context);
+        return Task.CompletedTask;
+    }
+
+    Task ISaveChangesInterceptor.SaveChangesCanceledAsync(
+        DbContextEventData eventData, CancellationToken cancellationToken)
+    {
+        EndSaving(eventData.Context);
+        return Task.CompletedTask;
+    }
+
+    private void EndSaving(DbContext? context)
+    {
+        if (context != null) _savingCallers.Remove(context);
     }
 
     /// <inheritdoc />
@@ -81,7 +173,7 @@ public class SqlCommenterInterceptor : DbCommandInterceptor
 
         try
         {
-            var tagInfo = GetTagInfo();
+            var tagInfo = GetTagInfo(command);
             if (tagInfo != null)
             {
                 var comment = tagInfo.ToSqlComment(_options.IncludeFrameworkVersion);
@@ -116,23 +208,27 @@ public class SqlCommenterInterceptor : DbCommandInterceptor
         return $"{end[..^1].TrimEnd()} {comment};";
     }
 
-    private QueryTagInfo? GetTagInfo()
+    private QueryTagInfo? GetTagInfo(DbCommand command)
     {
         var explicitContext = QueryTaggingContext.Current;
         if (explicitContext != null)
             return explicitContext;
 
+        if (_commandCallers.TryGetValue(command, out var caller))
+            return ReferenceEquals(caller, NoCaller) ? null : caller;
+
+        // A command EF Core did not report creating, such as one built by hand.
         if (_options.EnableStackInspection)
             return InspectStackForCallerInfo();
 
         return null;
     }
 
-    private QueryTagInfo? InspectStackForCallerInfo()
+    private QueryTagInfo? InspectStackForCallerInfo(Type? via = null)
     {
         try
         {
-            if (CallerFinder.Find(_options.MaxStackDepth) is not { Source: { } method } frame)
+            if (CallerFinder.Find(_options.MaxStackDepth, via) is not { Source: { } method } frame)
                 return null;
 
             var declaringType = method.DeclaringType!;

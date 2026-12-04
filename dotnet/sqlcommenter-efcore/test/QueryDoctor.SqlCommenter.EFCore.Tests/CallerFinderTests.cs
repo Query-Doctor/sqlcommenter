@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace QueryDoctor.SqlCommenter.EFCore.Tests;
 
@@ -63,6 +64,18 @@ public class CallerFinderTests
         var frame = CallerFinder.Find([new(null, null, "lambda_method", null, 0, 0), App("OrderQueries", "List")]);
 
         Assert.Equal("OrderQueries", frame?.Type);
+    }
+
+    [Fact]
+    public void WithViaTheAppFrameCountsOnlyAfterThatTypeRan()
+    {
+        var command = new CallerFinder.Frame(
+            "Microsoft.EntityFrameworkCore.Relational", "RelationalCommand", "ExecuteReaderAsync", null, 0, 0,
+            typeof(RelationalCommand).GetMethod(nameof(RelationalCommand.ExecuteReaderAsync)));
+        var via = typeof(RelationalCommand);
+
+        Assert.Equal("OrderQueries", CallerFinder.Find([Library("Npgsql"), command, App("OrderQueries", "List")], via)?.Type);
+        Assert.Null(CallerFinder.Find([Library("Npgsql"), App("OrderQueries", "List"), command], via));
     }
 
     [Fact]

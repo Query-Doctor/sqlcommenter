@@ -88,6 +88,74 @@ public class SqlCommenterIntegrationTests : IDisposable
         Assert.Contains($"file='{Uri.EscapeDataString(ThisFile())}%3A{line}%3A", sql);
     }
 
+    [Fact]
+    public async Task StackInspection_TagsAnAsyncQueryWhoseConnectionOpenYields()
+    {
+        // Once the open yields, the query runs on in a continuation, without the app's frames.
+        var database = $"Data Source=yield-{Guid.NewGuid()};Mode=Memory;Cache=Shared";
+        using var keepAlive = new SqliteConnection(database);
+        keepAlive.Open();
+        var captor = new SqlCapturingInterceptor();
+        var options = new DbContextOptionsBuilder<TestDbContext>().UseSqlite(new YieldingSqliteConnection(database));
+        options.AddSqlCommenter();
+        options.AddInterceptors(captor);
+        await using var context = new TestDbContext(options.Options);
+        await context.Database.EnsureCreatedAsync();
+
+        var line = Line() + 1;
+        await context.Items.ToListAsync();
+
+        var sql = captor.CapturedCommands.Last(c => c.Contains("Items"));
+        Assert.Contains($"file='{Uri.EscapeDataString(ThisFile())}%3A{line}%3A", sql);
+        Assert.Contains("func_name='SqlCommenterIntegrationTests.StackInspection_TagsAnAsyncQueryWhoseConnectionOpenYields'", sql);
+    }
+
+    [Fact]
+    public async Task StackInspection_DoesNotLendTheOpenersCallSiteToALaterQuery()
+    {
+        var database = $"Data Source=yield-{Guid.NewGuid()};Mode=Memory;Cache=Shared";
+        using var keepAlive = new SqliteConnection(database);
+        keepAlive.Open();
+        var captor = new SqlCapturingInterceptor();
+        var options = new DbContextOptionsBuilder<TestDbContext>().UseSqlite(new YieldingSqliteConnection(database));
+        options.AddSqlCommenter();
+        options.AddInterceptors(captor);
+        await using var context = new TestDbContext(options.Options);
+        await context.Database.EnsureCreatedAsync();
+        await context.Database.OpenConnectionAsync();
+
+        var line = Line() + 1;
+        await context.Items.ToListAsync();
+
+        var sql = captor.CapturedCommands.Last(c => c.Contains("Items"));
+        Assert.Contains($"file='{Uri.EscapeDataString(ThisFile())}%3A{line}%3A", sql);
+    }
+
+    [Fact]
+    public async Task StackInspection_TagsSaveChangesAfterAnOpenTheAppMadeItself()
+    {
+        // The transaction SaveChanges begins yields, so its commands run without the app's frames,
+        // on a connection the app opened elsewhere.
+        var database = $"Data Source=yield-{Guid.NewGuid()};Mode=Memory;Cache=Shared";
+        using var keepAlive = new SqliteConnection(database);
+        keepAlive.Open();
+        var captor = new SqlCapturingInterceptor();
+        var options = new DbContextOptionsBuilder<TestDbContext>().UseSqlite(new YieldingSqliteConnection(database));
+        options.AddSqlCommenter();
+        options.AddInterceptors(captor);
+        await using var context = new TestDbContext(options.Options);
+        await context.Database.EnsureCreatedAsync();
+        await context.Database.OpenConnectionAsync();
+        context.Items.AddRange(new TestItem { Name = "a" }, new TestItem { Name = "b" });
+
+        var line = Line() + 1;
+        await context.SaveChangesAsync();
+
+        var inserts = captor.CapturedCommands.Where(c => c.Contains("INSERT")).ToList();
+        Assert.Equal(2, inserts.Count);
+        Assert.All(inserts, sql => Assert.Contains($"file='{Uri.EscapeDataString(ThisFile())}%3A{line}%3A", sql));
+    }
+
     private static int Line([CallerLineNumber] int line = 0) => line;
 
     private static string ThisFile([CallerFilePath] string file = "") => file;
@@ -127,6 +195,23 @@ public class TestItem
 {
     public int Id { get; set; }
     public string Name { get; set; } = "";
+}
+
+/// <summary>A connection whose async open and begin-transaction yield, as real network round trips do.</summary>
+public class YieldingSqliteConnection(string connectionString) : SqliteConnection(connectionString)
+{
+    public override async Task OpenAsync(CancellationToken cancellationToken)
+    {
+        await Task.Yield();
+        Open();
+    }
+
+    protected override async ValueTask<DbTransaction> BeginDbTransactionAsync(
+        System.Data.IsolationLevel isolationLevel, CancellationToken cancellationToken)
+    {
+        await Task.Yield();
+        return BeginDbTransaction(isolationLevel);
+    }
 }
 
 public class SqlCapturingInterceptor : DbCommandInterceptor

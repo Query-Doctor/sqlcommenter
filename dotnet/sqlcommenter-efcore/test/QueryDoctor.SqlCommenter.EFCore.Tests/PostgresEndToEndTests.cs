@@ -91,6 +91,39 @@ public sealed class PostgresEndToEndTests : IDisposable
     }
 
     [PostgresFact]
+    public async Task AnAsyncQueryThatOpensTheConnectionTagsItsCallSite()
+    {
+        // No pooling, so the open is a real network round trip and EF Core's await on it yields:
+        // the command is created and executed on another thread, after the app's frames have
+        // left the stack.
+        await using var db = Context(Unpooled());
+
+        var line = Line() + 1;
+        var names = await db.Customers.Where(c => c.Id == 2).Select(c => c.Name).ToListAsync();
+
+        Assert.Equal(["b"], names);
+        var text = Recorded("sqlc_ef_customer");
+        _output.WriteLine("async query on an opening connection stored: " + text);
+        var tags = ReadTags(text);
+        Assert.Equal((ThisFile(), line), CallSite(tags["file"]));
+        Assert.Equal("PostgresEndToEndTests.AnAsyncQueryThatOpensTheConnectionTagsItsCallSite", tags["func_name"]);
+    }
+
+    [PostgresFact]
+    public async Task SaveChangesOnAConnectionThatOpensTagsItsCallSite()
+    {
+        await using var db = Context(Unpooled());
+        db.Customers.Add(new Customer { Name = "d" });
+
+        var line = Line() + 1;
+        await db.SaveChangesAsync();
+
+        var tags = ReadTags(Recorded("INSERT INTO sqlc_ef_customer"));
+        Assert.Equal((ThisFile(), line), CallSite(tags["file"]));
+        Assert.Equal("PostgresEndToEndTests.SaveChangesOnAConnectionThatOpensTagsItsCallSite", tags["func_name"]);
+    }
+
+    [PostgresFact]
     public void ASyncLinqQueryTagsItsCallSite()
     {
         var line = Line() + 1;
@@ -182,6 +215,9 @@ public sealed class PostgresEndToEndTests : IDisposable
         Assert.Equal("CustomerQueries.NamesAsync", tags["func_name"]);
         _output.WriteLine("app file tag: " + tags["file"]);
     }
+
+    private static string Unpooled() =>
+        new NpgsqlConnectionStringBuilder(ConnectionString.Value) { Pooling = false }.ConnectionString;
 
     private static void Execute(string sql) => Execute(ConnectionString.Value, sql);
 
