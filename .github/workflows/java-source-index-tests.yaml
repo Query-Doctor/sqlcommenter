@@ -1,0 +1,65 @@
+name: Java Source Index Tests
+
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - java/sqlcommenter-source-index/**
+      - java/sqlcommenter-hibernate/**
+      - java/sqlcommenter-mybatis/**
+      - .github/workflows/java-source-index-tests.yaml
+  pull_request:
+    paths:
+      - java/sqlcommenter-source-index/**
+      - java/sqlcommenter-hibernate/**
+      - java/sqlcommenter-mybatis/**
+      - .github/workflows/java-source-index-tests.yaml
+
+jobs:
+  test:
+    # Pinned rather than ubuntu-latest, which moved to 26.04 under the Python job.
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        # 17 is the minimum of Hibernate 7, Spring Boot 3 and 4; 25 is the current LTS.
+        java-version: ["17", "25"]
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: pw
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      SQLCOMMENTER_PG: postgres:pw@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java-version }}
+          cache: maven
+          cache-dependency-path: |
+            java/sqlcommenter-source-index/pom.xml
+            java/sqlcommenter-source-index/src/it/shop/pom.xml
+            java/sqlcommenter-hibernate/pom.xml
+            java/sqlcommenter-mybatis/pom.xml
+      # Service containers take no command line, so pg_stat_statements is loaded with ALTER SYSTEM and a restart.
+      - run: |
+          docker exec ${{ job.services.postgres.id }} psql -U postgres -c "ALTER SYSTEM SET shared_preload_libraries = 'pg_stat_statements'"
+          docker restart ${{ job.services.postgres.id }}
+          until docker exec ${{ job.services.postgres.id }} pg_isready -U postgres; do sleep 1; done
+          docker exec ${{ job.services.postgres.id }} psql -U postgres -c "CREATE EXTENSION pg_stat_statements"
+      # .mvn/maven.config raises Maven Resolver's retries on HTTP 429 from Maven Central.
+      - run: mvn -B test
+        working-directory: ./java/sqlcommenter-source-index
+      # Installs the plugin and both packages, then builds a jar with the index and checks the
+      # `file` Postgres stores from it, from target/classes, and from a jar without the index.
+      - run: java/sqlcommenter-source-index/src/it/run.sh
