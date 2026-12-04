@@ -10,18 +10,23 @@
 /// The `db_driver` value every comment carries.
 pub const DB_DRIVER: &str = "tokio-postgres";
 
-/// The comment for this call site: `/*db_driver='tokio-postgres',file='…',func_name='…'*/`.
+/// The comment for this call site: `/*db_driver='tokio-postgres',file='…',func_name='…'*/`,
+/// plus `method` and `route` when a request is in scope (see `sqlcommenter-axum` and
+/// `sqlcommenter-actix-web`).
 ///
-/// Built once per call site and cached, so every call from the same place returns the same
-/// `&'static str`. Use it with [`tag_sql`] for SQL built at run time.
+/// The call site's part is built once and cached, and returned borrowed outside a request;
+/// the request's keys are added to an owned copy. Use it with [`tag_sql`] for SQL built at
+/// run time.
 #[macro_export]
 macro_rules! caller_comment {
     () => {
-        $crate::__private::sqlcommenter_core::caller_comment!($crate::DB_DRIVER)
+        $crate::__private::sqlcommenter_core::with_request(
+            $crate::__private::sqlcommenter_core::caller_comment!($crate::DB_DRIVER),
+        )
     };
 }
 
-/// The statement text with this call site's comment appended, as a `&'static str`.
+/// The statement text with this call site's comment appended.
 ///
 /// ```no_run
 /// # async fn load_user(client: &tokio_postgres::Client) -> Result<(), tokio_postgres::Error> {
@@ -43,18 +48,28 @@ macro_rules! caller_comment {
 /// let _ = sql!(&text);
 /// ```
 ///
-/// For SQL built at run time, use `tag_sql(&text, caller_comment!())`.
+/// During a request the text also carries the request's `method` and `route`, so it is built
+/// per call: the result borrows a temporary and lives until the end of the statement or `let`
+/// that uses it. It can't be returned from a function or kept in a `&'static str`.
+///
+/// For SQL built at run time, use `tag_sql(&text, &caller_comment!())`.
 #[macro_export]
 macro_rules! sql {
-    ($sql:expr $(,)?) => {{
-        // A const item only accepts a value known at compile time, which is what makes
-        // caching the tagged text per call site correct.
-        const __SQLCOMMENTER_SQL: &str = $sql;
-        static TAGGED: ::std::sync::OnceLock<::std::string::String> = ::std::sync::OnceLock::new();
-        TAGGED
-            .get_or_init(|| $crate::tag_sql(__SQLCOMMENTER_SQL, $crate::caller_comment!()))
-            .as_str()
-    }};
+    ($sql:expr $(,)?) => {
+        &*{
+            // A const item only accepts a value known at compile time, which is what makes
+            // caching the tagged text per call site correct.
+            const __SQLCOMMENTER_SQL: &str = $sql;
+            static TAGGED: ::std::sync::OnceLock<::std::string::String> =
+                ::std::sync::OnceLock::new();
+            let comment = $crate::__private::sqlcommenter_core::caller_comment!($crate::DB_DRIVER);
+            $crate::__private::with_request(
+                __SQLCOMMENTER_SQL,
+                comment,
+                TAGGED.get_or_init(|| $crate::tag_sql(__SQLCOMMENTER_SQL, comment)),
+            )
+        }
+    };
 }
 
 /// `sql` with `comment` appended before any trailing `;`, or unchanged when it already ends
@@ -64,7 +79,7 @@ macro_rules! sql {
 /// # async fn count(client: &tokio_postgres::Client, table: &str) -> Result<(), tokio_postgres::Error> {
 /// use sqlcommenter_tokio_postgres::{caller_comment, tag_sql};
 /// let text = format!("select count(*) from {table}");
-/// let rows = client.query(&tag_sql(&text, caller_comment!()), &[]).await?;
+/// let rows = client.query(&tag_sql(&text, &caller_comment!()), &[]).await?;
 /// # Ok(()) }
 /// ```
 pub fn tag_sql(sql: &str, comment: &str) -> String {
@@ -73,5 +88,20 @@ pub fn tag_sql(sql: &str, comment: &str) -> String {
 
 #[doc(hidden)]
 pub mod __private {
+    use std::borrow::Cow;
+
     pub use sqlcommenter_core;
+
+    /// The call site's cached `tagged` text outside a request; during one, `sql` tagged with
+    /// the call site's comment plus the request's keys.
+    pub fn with_request(
+        sql: &'static str,
+        comment: &'static str,
+        tagged: &'static str,
+    ) -> Cow<'static, str> {
+        match sqlcommenter_core::with_request(comment) {
+            Cow::Borrowed(_) => Cow::Borrowed(tagged),
+            Cow::Owned(comment) => Cow::Owned(crate::tag_sql(sql, &comment)),
+        }
+    }
 }
