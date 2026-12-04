@@ -44,9 +44,10 @@ export function serializeTags(tags: Tag[]): string {
 }
 
 /**
- * Debatable whether this part of the spec even makes sense.
- * But it's checked for compliance.
+ * Checks if the query already has a TRAILING SQL comment (i.e. sqlcommenter tags
+ * already appended). Only the end counts: a comment elsewhere, such as an optimizer
+ * hint or a `*` + `/` inside a string literal, is not our tags.
  */
-export function alreadyHasComment(sql: string): boolean {
-  return sql.lastIndexOf("*/") !== -1;
+export function alreadyHasTrailingComment(sql: string): boolean {
+  return sql.trimEnd().endsWith("*/");
 }
