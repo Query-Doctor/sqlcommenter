@@ -8,7 +8,13 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Dapper" Version="$(DapperVersion)" />
+    <!-- The test server of the ASP.NET Core release the tests run on: 10.0.0 on net10.0, 11.0.0 on net11.0. -->
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" Version="$([MSBuild]::GetTargetFrameworkVersion('$(TestTargetFramework)')).0" />
     <PackageReference Include="Npgsql" Version="11.0.0" />
     <PackageReference Include="xunit.v3.mtp-v2" Version="4.0.3" />
   </ItemGroup>

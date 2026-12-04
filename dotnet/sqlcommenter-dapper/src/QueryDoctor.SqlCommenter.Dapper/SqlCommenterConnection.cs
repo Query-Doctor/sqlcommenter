@@ -32,12 +32,17 @@ public sealed class SqlCommenterConnection : DbConnection
     /// </summary>
     protected override DbCommand CreateDbCommand() => new SqlCommenterCommand(Inner.CreateCommand(), Tag());
 
-    private static string Tag()
+    internal static string Tag()
     {
-        var tags = new List<KeyValuePair<string, string>>(3) { new("db_driver", "dapper") };
+        var tags = new List<KeyValuePair<string, string>>(5) { new("db_driver", "dapper") };
         var caller = CallerFinder.Find();
         if (caller?.File is not null) tags.Add(new("file", caller.File));
         if (caller?.FuncName is not null) tags.Add(new("func_name", caller.FuncName));
+        if (RequestTags.Current() is { } request)
+        {
+            tags.Add(new("method", request.Method));
+            if (request.Route is not null) tags.Add(new("route", request.Route));
+        }
         return Comments.Serialize(tags);
     }
 

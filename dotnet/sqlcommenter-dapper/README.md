@@ -35,6 +35,9 @@ one reads the other.
   iterator is named as written, not after its compiler-generated `MoveNext`; a local function by
   its own name; a lambda after the method that holds it. Omitted in top-level statements.
 - `db_driver`: always `dapper`.
+- `route` and `method`: the route pattern and HTTP method of the ASP.NET Core request the
+  statement is sent in, once the app registers `IHttpContextAccessor` (see below). A statement sent outside a
+  request, from a background job, a console command or a test, carries neither.
 
 `file` needs your app's debug symbols: a `.pdb` beside the `.dll`, or embedded with
 `<DebugType>embedded</DebugType>`. The SDK writes one in Debug and Release, and `dotnet publish`
@@ -59,6 +62,44 @@ several SQL strings. With automatic preparation on (`Max Auto Prepare`), each st
 on its own; repeated calls from one place share one. pg_stat_statements ignores comments when it
 groups queries, so its entries do not multiply.
 
+## Request tags
+
+They are on in any ASP.NET Core app that registers `IHttpContextAccessor`, as this line does, and
+as ASP.NET Core Identity's `AddIdentity` does:
+
+```csharp
+builder.Services.AddHttpContextAccessor();
+```
+
+A query sent from `app.MapGet("/orders/{id}", ...)` then reaches Postgres as:
+
+```sql
+select * from orders where id = $1/*db_driver='dapper',file='%2Fsrc%2Fapp%2FOrders%2FOrderQueries.cs%3A42%3A22',func_name='OrderQueries.GetAsync',method='GET',route='%2Forders%2F%7Bid%7D'*/
+```
+
+- `route` is `RouteEndpoint.RoutePattern.RawText` of the endpoint routing matched, never the
+  request path, with a leading `/` added when it lacks one, as it does for a controller's attribute
+  route: `/api/orders/{id}`, like `/orders/{id}` from a minimal API and the routes every other
+  integration in this repository sends. Before routing has matched an endpoint, as in middleware
+  that runs ahead of it, there is no `route`.
+- `method` is `HttpContext.Request.Method`.
+- The keys are read when the command is created, like the call site. A call site reached from two
+  routes sends two SQL texts, one per route.
+
+The request is read through an `HttpContextAccessor` of the package's own. Every instance reads one
+static `AsyncLocal`, which ASP.NET Core fills for each request once any `IHttpContextAccessor` is
+registered, and which follows the request into async handlers and actions. An app that registers
+its own `IHttpContextAccessor` implementation instead of `HttpContextAccessor` gets no request keys.
+
+There is no registration of this package's own, so an app that also uses
+`QueryDoctor.SqlCommenter.EFCore` registers the accessor once and both packages send `route` and
+`method`.
+
+This package compiles against ASP.NET Core but does not depend on it: the framework reference is
+private, so the package declares no ASP.NET Core dependency. It looks up ASP.NET Core by name once,
+and in a console app or worker, where it is not loadable, never loads it and runs on the plain .NET
+runtime.
+
 ## How it hooks in
 
 Dapper has no interception API: its methods are extension methods that call
@@ -78,8 +119,9 @@ Commands you create on `connection.Inner` are not tagged, and the wrapper does n
 
 ## Versions
 
-Builds for .NET 8 and later and depends on nothing but the runtime. Tested on .NET 10 and 11 with
-Dapper 2.1.1 and 2.1.100 and Npgsql 11, against Postgres 17.
+Builds for .NET 8 and later and depends on nothing but the runtime; request tags need ASP.NET Core,
+which an app that registers them already has. Tested on .NET 10 and 11 with Dapper 2.1.1 and
+2.1.100 and Npgsql 11, against Postgres 17, with request tags served by ASP.NET Core's test server.
 
 ## Tests
 

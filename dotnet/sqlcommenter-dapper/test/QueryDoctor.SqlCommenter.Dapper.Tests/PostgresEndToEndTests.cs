@@ -12,10 +12,14 @@ namespace QueryDoctor.SqlCommenter.Dapper.Tests;
 /// Needs a Postgres with pg_stat_statements loaded. Set SQLCOMMENTER_PG to
 /// <c>user:password@host:port/db</c>; without it these tests are skipped.
 /// </summary>
+[Collection(Name)]
 public sealed class PostgresEndToEndTests : IDisposable
 {
-    private static readonly string? Target = Environment.GetEnvironmentVariable("SQLCOMMENTER_PG");
-    private static readonly Lazy<string> ConnectionString = new(CreateSchema);
+    /// <summary>The tests that read pg_stat_statements, which must not run alongside each other.</summary>
+    internal const string Name = "pg_stat_statements";
+
+    internal static readonly string? Target = Environment.GetEnvironmentVariable("SQLCOMMENTER_PG");
+    internal static readonly Lazy<string> ConnectionString = new(CreateSchema);
 
     private readonly ITestOutputHelper _output;
     private readonly SqlCommenterConnection _connection;
@@ -203,7 +207,7 @@ public sealed class PostgresEndToEndTests : IDisposable
     }
 
     /// <summary>Query Doctor's reading of a trailing SQLCommenter comment (core/src/sql/analyzer.ts).</summary>
-    private static Dictionary<string, string> ReadTags(string queryText)
+    internal static Dictionary<string, string> ReadTags(string queryText)
     {
         var end = queryText.TrimEnd().TrimEnd(';').TrimEnd();
         Assert.EndsWith("*/", end);
@@ -216,7 +220,7 @@ public sealed class PostgresEndToEndTests : IDisposable
     }
 
     /// <summary>Query Doctor's <c>callerPath</c>, plus the line it strips off.</summary>
-    private static (string Path, int Line) CallSite(string fileTag)
+    internal static (string Path, int Line) CallSite(string fileTag)
     {
         var first = fileTag.Split(';')[0].Trim();
         var match = System.Text.RegularExpressions.Regex.Match(first, @":(\d+)(?::\d+)?$");

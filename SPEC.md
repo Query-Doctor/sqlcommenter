@@ -141,7 +141,7 @@ Integrations in this repository, checked against sections 1 and 2 on the draft d
 | Node: Drizzle, TypeORM, MikroORM | absolute | yes | yes | yes |
 | Python: SQLAlchemy, Peewee | absolute | Python 3.11+ | yes | yes |
 | Java: Hibernate, MyBatis | absolute from a build directory; from a jar, relative to the repository root when the jar was built with `sqlcommenter-source-index`, else not sent | none | yes | yes, unless that index was built without `.git` for a module below the repository root |
-| .NET: Dapper | absolute | yes | yes | yes |
+| .NET: Dapper | absolute | yes | yes | yes; `route` and `method` from ASP.NET Core once the app registers `IHttpContextAccessor` |
 | .NET: EF Core | absolute | yes | yes | yes |
 | PHP: Eloquent, Doctrine | absolute | none | yes | yes; `route` and `method` from Laravel's matched route, and from Symfony's main request when the Doctrine middleware is autowired |
 | Ruby: Rails (Active Record) | absolute | none | yes | yes |

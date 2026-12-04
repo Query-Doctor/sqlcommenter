@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <!-- Only System.Data.Common is used, so net8.0 lets apps on any current .NET reference it. -->
+    <!-- net8.0 lets apps on any current .NET reference it. -->
     <TargetFramework>net8.0</TargetFramework>
     <RootNamespace>QueryDoctor.SqlCommenter.Dapper</RootNamespace>
 
@@ -18,6 +18,12 @@
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Private, so the package declares no ASP.NET Core dependency and a console app runs without
+         the ASP.NET Core runtime. Request tags reach ASP.NET Core only once they find it loaded. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" PrivateAssets="all" />
+  </ItemGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="QueryDoctor.SqlCommenter.Dapper.Tests" />
