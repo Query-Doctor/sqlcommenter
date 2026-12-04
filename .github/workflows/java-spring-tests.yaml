@@ -1,0 +1,63 @@
+name: Java Spring Tests
+
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - java/sqlcommenter-java/**
+      - java/sqlcommenter-hibernate/**
+      - .github/workflows/java-spring-tests.yaml
+  pull_request:
+    paths:
+      - java/sqlcommenter-java/**
+      - java/sqlcommenter-hibernate/**
+      - .github/workflows/java-spring-tests.yaml
+
+jobs:
+  test:
+    # Pinned rather than ubuntu-latest, which moved to 26.04 under the Python job.
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        # 17 is Spring Boot 3's and 4's minimum; 25 is the current LTS.
+        java-version: ["17", "25"]
+        # The two current Spring Boot lines: 4.x by default, 3.5 with -Pboot3.
+        boot: ["!boot3", "boot3"]
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: pw
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      SQLCOMMENTER_PG: postgres:pw@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java-version }}
+          cache: maven
+          cache-dependency-path: |
+            java/sqlcommenter-java/pom.xml
+            java/sqlcommenter-hibernate/pom.xml
+      # Service containers take no command line, so pg_stat_statements is loaded with ALTER SYSTEM and a restart.
+      - run: |
+          docker exec ${{ job.services.postgres.id }} psql -U postgres -c "ALTER SYSTEM SET shared_preload_libraries = 'pg_stat_statements'"
+          docker restart ${{ job.services.postgres.id }}
+          until docker exec ${{ job.services.postgres.id }} pg_isready -U postgres; do sleep 1; done
+          docker exec ${{ job.services.postgres.id }} psql -U postgres -c "CREATE EXTENSION pg_stat_statements"
+      # The end-to-end tests run sqlcommenter-hibernate, which is not published. Retries on HTTP 429
+      # from Maven Central are raised on the command line here, and by .mvn/maven.config below.
+      - run: mvn -B -Daether.connector.http.retryHandler.count=10 install -DskipTests
+        working-directory: ./java/sqlcommenter-hibernate
+      - run: mvn -B test -P'${{ matrix.boot }}'
+        working-directory: ./java/sqlcommenter-java
