@@ -24,6 +24,7 @@
          Boot 4.x with Hibernate 7, Boot 3.5 with Hibernate 6.6 (-Phibernate6). -->
     <hibernate.version>7.4.15.Final</hibernate.version>
     <spring-data.version>2026.1.0</spring-data.version>
+    <spring.version>7.1.0</spring.version>
     <junit.version>5.12.2</junit.version>
     <postgresql.version>42.7.15</postgresql.version>
   </properties>
@@ -34,6 +35,7 @@
       <properties>
         <hibernate.version>6.6.53.Final</hibernate.version>
         <spring-data.version>2025.0.13</spring-data.version>
+        <spring.version>6.2.19</spring.version>
       </properties>
     </profile>
   </profiles>
@@ -63,6 +65,13 @@
       <groupId>org.hibernate.orm</groupId>
       <artifactId>hibernate-core</artifactId>
       <version>${hibernate.version}</version>
+      <scope>provided</scope>
+    </dependency>
+    <!-- Read only when the app has it, for the tags sqlcommenter-spring records per request. -->
+    <dependency>
+      <groupId>org.springframework</groupId>
+      <artifactId>spring-web</artifactId>
+      <version>${spring.version}</version>
       <scope>provided</scope>
     </dependency>
 

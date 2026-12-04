@@ -36,13 +36,20 @@ one reads the other.
   a test helper apart from one the app runs. There is no column.
 - `func_name`: `SimpleClassName.method`. A lambda is named after the method that holds it.
 - `db_driver`: always `hibernate`.
+- In a Spring MVC request that [sqlcommenter-spring](../sqlcommenter-java/README.md)'s interceptor
+  saw: `action`, `controller`, `framework`, `method` and `route`, plus `traceparent` and
+  `tracestate` when the request had a sampled OpenTelemetry span. They are read from a request
+  attribute, so this package does not depend on sqlcommenter-spring, and spring-web is only read
+  when the app has it.
 
 A lazy load is tagged with the line that touched the association, so an N+1 names the loop that
 causes it. A statement that already ends in a comment is sent unchanged.
 
 The comment differs per call site, so a query issued from several places reaches the JDBC driver
 as several SQL strings, each with its own entry in the driver's prepared-statement cache. Repeated
-calls from one place share one string. pg_stat_statements ignores comments when it groups
+calls from one place share one string, unless sqlcommenter-spring adds request tags: then each
+route gets its own string, and a `traceparent` makes a new one on every request, which the driver
+never reuses. pg_stat_statements ignores comments when it groups
 queries, so its entries do not multiply.
 
 ## Versions
