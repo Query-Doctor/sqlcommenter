@@ -95,7 +95,8 @@ exports.wrapMainKnex = (Knex, include={}, options={}) => {
 
         if (Knex.__middleware__) {
             const context = hook.getContext();
-            if (context && context.req) {
+            // req.route is set only once the router matches; middleware before it has none.
+            if (context && context.req && context.req.route) {
                 comments.route = context.req.route.path;
             }
         }
