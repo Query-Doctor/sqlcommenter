@@ -54,3 +54,15 @@ pub async fn rename_user(db: &DatabaseConnection, id: i32, name: &str) -> Result
     .await?;
     txn.commit().await
 }
+
+/// Reads a user in a transaction begun through `tag!`: the read carries that `tag!`'s comment.
+pub async fn find_user_in_transaction(
+    db: &DatabaseConnection,
+    id: i32,
+) -> Result<Option<user::Model>, DbErr> {
+    use sea_orm::TransactionSession;
+    let txn = tag!(db).begin().await?;
+    let user = user::Entity::find_by_id(id).one(&txn).await?;
+    txn.commit().await?;
+    Ok(user)
+}
