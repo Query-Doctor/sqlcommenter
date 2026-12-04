@@ -27,6 +27,11 @@ fn serialize_part(raw: &str) -> String {
     encode_uri_component(raw).replace('\'', "\\'")
 }
 
+/// `key='value'`, both serialized.
+pub(crate) fn serialize_pair(key: &str, value: &str) -> String {
+    format!("{}='{}'", serialize_part(key), serialize_part(value))
+}
+
 /// Builds `/*db_driver='…',file='…',func_name='…'*/`. The keys are written in this fixed
 /// order, which is the alphabetical order the Node reference sorts them into.
 pub fn serialize_comment(db_driver: &str, file: &str, func_name: &str) -> String {
@@ -37,7 +42,7 @@ pub fn serialize_comment(db_driver: &str, file: &str, func_name: &str) -> String
     ];
     let parts: Vec<String> = tags
         .iter()
-        .map(|(key, value)| format!("{}='{}'", serialize_part(key), serialize_part(value)))
+        .map(|(key, value)| serialize_pair(key, value))
         .collect();
     format!("/*{}*/", parts.join(","))
 }
