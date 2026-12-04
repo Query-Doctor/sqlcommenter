@@ -6,10 +6,14 @@ on:
       - master
     paths:
       - dotnet/sqlcommenter-efcore/**
+      # An end-to-end test runs an app that uses this package and the Dapper one together.
+      - dotnet/sqlcommenter-dapper/src/**
       - .github/workflows/dotnet-efcore-tests.yaml
   pull_request:
     paths:
       - dotnet/sqlcommenter-efcore/**
+      # An end-to-end test runs an app that uses this package and the Dapper one together.
+      - dotnet/sqlcommenter-dapper/src/**
       - .github/workflows/dotnet-efcore-tests.yaml
 
 jobs:
