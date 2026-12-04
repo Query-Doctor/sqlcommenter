@@ -84,8 +84,9 @@ Flask 3. Nothing to register: inside a Flask request, the psycopg2 and psycopg c
 Add the middleware, and the psycopg2 and psycopg cursors add `framework`, the endpoint's name as
 `controller`, its path as `route` and the HTTP `method` to the queries an endpoint sends, sync
 or async.
-[python/sqlcommenter-sqlalchemy](../sqlcommenter-sqlalchemy/README.md) adds the same request keys
-to SQLAlchemy's statements, for FastAPI and for Flask.
+[python/sqlcommenter-sqlalchemy](../sqlcommenter-sqlalchemy/README.md) and
+[python/sqlcommenter-peewee](../sqlcommenter-peewee/README.md) add the same request keys to
+SQLAlchemy's and Peewee's statements, for FastAPI and for Flask.
 
 ```python
 from fastapi import FastAPI
