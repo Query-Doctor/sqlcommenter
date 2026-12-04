@@ -1,4 +1,4 @@
-const { wrapMainKnexAsMiddleware } = require("@google-cloud/sqlcommenter-knex");
+const { wrapMainKnexAsMiddleware } = require("@query-doctor/sqlcommenter-knex");
 const Knex = require("knex");
 
 const sqlcommenterMiddleware = wrapMainKnexAsMiddleware(

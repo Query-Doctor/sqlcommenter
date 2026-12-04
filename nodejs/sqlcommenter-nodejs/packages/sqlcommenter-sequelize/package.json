@@ -1,5 +1,5 @@
 {
-  "name": "@google-cloud/sqlcommenter-sequelize",
+  "name": "@query-doctor/sqlcommenter-sequelize",
   "version": "1.0.0",
   "description": "Middleware and wrappers to correlate SQL statements from Sequelize.js and Express.js",
   "main": "index.js",
@@ -31,8 +31,12 @@
   },
   "repository": {
     "type": "git",
-    "url": "google/sqlcommenter"
+    "url": "git+https://github.com/query-doctor/sqlcommenter.git"
   },
-  "author": "Google, LLC.",
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org"
+  },
+  "author": "Query Doctor",
   "license": "Apache-2.0"
 }

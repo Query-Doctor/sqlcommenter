@@ -24,8 +24,8 @@ It supports Node 20 and above.
 
 | Middleware   | Command                                             | URL                                                                |
 | ------------ | --------------------------------------------------- | ------------------------------------------------------------------ |
-| Knex.js      | `npm install @google-cloud/sqlcommenter-knex`       | https://www.npmjs.com/package/@google-cloud/sqlcommenter-knex      |
-| Sequelize.js | `npm install @google-cloud/sqlcommenter-sequelize`  | https://www.npmjs.com/package/@google-cloud/sqlcommenter-sequelize |
+| Knex.js      | `npm install @query-doctor/sqlcommenter-knex`       | https://www.npmjs.com/package/@query-doctor/sqlcommenter-knex      |
+| Sequelize.js | `npm install @query-doctor/sqlcommenter-sequelize`  | https://www.npmjs.com/package/@query-doctor/sqlcommenter-sequelize |
 | Drizzle      | `npm install @query-doctor/sqlcommenter-drizzle`    | https://www.npmjs.com/package/@query-doctor/sqlcommenter-drizzle   |
 | TypeORM      | `npm install @query-doctor/sqlcommenter-typeorm`    | https://www.npmjs.com/package/@query-doctor/sqlcommenter-typeorm   |
 | MikroORM     | `npm install @query-doctor/sqlcommenter-mikroorm`   | https://www.npmjs.com/package/@query-doctor/sqlcommenter-mikroorm  |
