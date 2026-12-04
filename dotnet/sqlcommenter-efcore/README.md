@@ -27,17 +27,23 @@ SELECT o."Id", o."Status" FROM "Orders" AS o WHERE o."Status" = @p0 /*db_driver=
 
 | Tag | Description | Example |
 |-----|-------------|---------|
-| `action` | The calling method, when its class name ends in `Controller`, or the value given to `SetContext` | `GetUser` |
-| `controller` | That class name without the suffix, or the value given to `SetContext` | `Users` |
+| `action` | The controller action's method name, or the value given to `SetContext` | `GetUser` |
+| `controller` | The controller's name without the `Controller` suffix, or the value given to `SetContext` | `Users` |
 | `db_driver` | Always `efcore` | `efcore` |
 | `file` | Path, line and column of the code that issued the statement | `/srv/app/Orders/OrderQueries.cs:42:22` |
 | `framework` | EF Core version | `efcore:8.0` |
 | `func_name` | `SimpleClassName.Method` of that code | `OrderQueries.ListAsync` |
-| `method` | HTTP method, from an `[HttpGet]`-style attribute on the calling method | `GET` |
+| `method` | The request's HTTP method | `GET` |
+| `route` | The route pattern of the request's endpoint, never its path | `/api/users/{id}` |
 
-Stack inspection finds `action`, `controller` and `method` only when the first frame of your code is
-a synchronous method of the controller. In an async method the frame belongs to a compiler-generated
-type, so they are left out; `SetContext` sets the first two.
+With request tags on (see below), `route` and `method` come from the request a statement is
+sent in, and a statement sent outside a request, from a background job, a console command or a
+test, gets no request keys.
+
+Stack inspection also sets `controller` and `action` when the first frame of your code is a
+controller method, sync or async: `controller` is its class name without the `Controller` suffix,
+and `action` its name. In a synchronous controller method it sets `method` from an `[HttpGet]`-style
+attribute on it, as it did before request tags existed.
 
 `file` and `func_name` come from the first stack frame that is your code. Frames from this package,
 `Microsoft.*` (EF Core and its SQL Server, SQLite and other providers, ASP.NET Core), `System.*`,
@@ -57,6 +63,53 @@ The caller is read when EF Core creates the command. An async query that has to 
 connection, or an async `SaveChanges` that waits on the network before a command, resumes without
 your frames on the stack. The caller seen when that open, or that `SaveChanges`, began is used
 instead. When no frame of your code is found, the statement is sent without a comment.
+
+## Request tags
+
+They are on in any ASP.NET Core app that registers `IHttpContextAccessor`, as this line does, and
+as ASP.NET Core Identity's `AddIdentity` does:
+
+```csharp
+builder.Services.AddDbContext<ShopContext>(options => options.UseNpgsql(connectionString).AddSqlCommenter());
+builder.Services.AddHttpContextAccessor();
+```
+
+A statement sent while ASP.NET Core serves a request then carries the request's `route` and
+`method`, and `controller` and `action` when the endpoint is a controller action, even when the
+statement comes from a service the action calls. A query sent from an async action of
+`UsersController`, routed by `[Route("api/users")]` and `[HttpGet("{id}")]`, reaches the database as:
+
+```sql
+SELECT u."Name" FROM "Users" AS u WHERE u."Id" = @p0 /*action='GetAsync',controller='Users',db_driver='efcore',file='%2Fsrc%2Fapp%2FUsersController.cs%3A18%3A9',framework='efcore%3A8.0',func_name='UsersController.GetAsync',method='GET',route='%2Fapi%2Fusers%2F%7Bid%7D'*/
+```
+
+- `route` is `RouteEndpoint.RoutePattern.RawText` of the endpoint routing matched, with a leading
+  `/` added when it lacks one, as it does for an attribute route: `/api/users/{id}`, like
+  `/users/{id}` from `app.MapGet("/users/{id}", ...)` and the routes every other integration in
+  this repository sends. Before routing has matched an endpoint, as in middleware that runs ahead
+  of it, there is no `route`.
+- `method` is `HttpContext.Request.Method`.
+- `action` is the action's method name, `GetAsync` here, as stack inspection names it, rather than
+  MVC's action name, which drops the `Async` suffix.
+- Values given to `SetContext` win over the request's, and the request's over what stack inspection
+  finds.
+- A statement sent in a request with no frame of your code on the stack still carries the request
+  keys, without `file`.
+
+The request is read through an `HttpContextAccessor` of the package's own. Every instance reads one
+static `AsyncLocal`, which ASP.NET Core fills for each request once any `IHttpContextAccessor` is
+registered, and which follows the request into async actions and minimal API handlers and onto the
+thread EF Core resumes on after awaiting the database. An app that registers its own
+`IHttpContextAccessor` implementation instead of `HttpContextAccessor` gets no request keys.
+
+There is no registration of this package's own, so an app that also uses
+`QueryDoctor.SqlCommenter.Dapper` registers the accessor once and both packages send `route` and
+`method`.
+
+This package compiles against ASP.NET Core but does not depend on it: the framework reference is
+private, so the package declares no ASP.NET Core dependency. It looks up ASP.NET Core by name once,
+and in a console app or worker, where it is not loadable, never loads it and runs on the plain .NET
+runtime.
 
 ## Placement
 

@@ -37,6 +37,9 @@ public sealed class QueryTagInfo
     /// <summary>HTTP method (GET, POST, PUT, DELETE, PATCH, HEAD, OPTIONS).</summary>
     public string? HttpMethod { get; init; }
 
+    /// <summary>The route pattern of the request's endpoint, such as <c>/customers/{id}</c>; never the request path.</summary>
+    public string? Route { get; init; }
+
     /// <summary>
     /// Formats the tag info as a SQLCommenter-compatible comment.
     /// Keys are sorted lexicographically per the spec.
@@ -88,6 +91,11 @@ public sealed class QueryTagInfo
         if (!string.IsNullOrEmpty(HttpMethod))
         {
             pairs["method"] = HttpMethod;
+        }
+
+        if (!string.IsNullOrEmpty(Route))
+        {
+            pairs["route"] = Route;
         }
 
         if (pairs.Count == 0)
