@@ -36,7 +36,11 @@ export function findProjectRoot(): string {
  * `.map` files resolve against the new location instead of the original project.
  *
  * This extracts the `src/`-relative portion and reconstructs the path using the real
- * project root.
+ * project root. A path to a file that exists is already right, since it is the file V8
+ * ran or the source its map names, so it is kept. For a path inside the project root, the
+ * `src/` is looked for below the root only: a directory above it can also be named `src`
+ * (`/usr/src/app`, `~/src/shop`), and taking that one would graft the root's own parents
+ * back onto the root.
  *
  * @param raw - A stack trace entry like "/wrong/path/src/routes/admin.ts:12:15"
  * @returns The resolved path like "/project/root/src/routes/admin.ts:12:15"
@@ -48,13 +52,13 @@ export function resolveFilePath(raw: string): string {
     return raw;
   }
   const [, filePath, lineCol] = match;
-  const srcIdx = filePath.indexOf("src/");
+  const projectRoot = findProjectRoot();
+  const belowRoot = filePath.startsWith(`${projectRoot}/`) ? projectRoot.length + 1 : 0;
+  const srcIdx = filePath.indexOf("src/", belowRoot);
   if (srcIdx < 0) {
     return raw;
   }
-  const projectRoot = findProjectRoot();
-  const relativePath = filePath.substring(srcIdx);
-  const resolved = `${projectRoot}/${relativePath}`;
+  const resolved = existsSync(filePath) ? filePath : `${projectRoot}/${filePath.substring(srcIdx)}`;
   return `${applyWslPrefix(resolved)}:${lineCol}`;
 }
 
