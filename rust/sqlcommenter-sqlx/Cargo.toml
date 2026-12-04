@@ -15,3 +15,11 @@ futures-core = { version = "0.3.32", default-features = false }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+
+[features]
+# Builds the `sqlx::query!` test, which needs DATABASE_URL at compile time.
+query-macro-test = []
+
+[[test]]
+name = "query_macro"
+required-features = ["query-macro-test"]
