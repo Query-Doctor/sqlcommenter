@@ -1,0 +1,72 @@
+name: PHP Doctrine Tests
+
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - php/sqlcommenter-doctrine/**
+      - .github/workflows/php-doctrine-tests.yaml
+  pull_request:
+    paths:
+      - php/sqlcommenter-doctrine/**
+      - .github/workflows/php-doctrine-tests.yaml
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        # Each maintained DBAL and ORM pairing on the lowest and highest PHP the package
+        # supports. `lazy` lists the lazy-loading modes the ORM must build there: ORM 2
+        # generates proxy classes or lazy ghosts, ORM 3 uses lazy ghosts, and from PHP 8.4
+        # also native lazy objects. The tests fail if one goes missing.
+        include:
+          - { php: "8.2", dbal: "^3.10", orm: "^2.20", lazy: "generated,ghost" }
+          - { php: "8.5", dbal: "^3.10", orm: "^2.20", lazy: "generated,ghost" }
+          - { php: "8.2", dbal: "^3.10", orm: "^3.0", lazy: "ghost" }
+          - { php: "8.2", dbal: "^4.0", orm: "^3.0", lazy: "ghost" }
+          - { php: "8.5", dbal: "^4.0", orm: "^3.0", lazy: "ghost,native" }
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: pw
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      SQLCOMMENTER_PG: postgres:pw@localhost:5432/postgres
+      SQLCOMMENTER_LAZY_MODES: ${{ matrix.lazy }}
+    defaults:
+      run:
+        working-directory: ./php/sqlcommenter-doctrine
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: pdo_pgsql
+          coverage: none
+      # Service containers take no command line, so pg_stat_statements is loaded with ALTER SYSTEM and a restart.
+      - run: |
+          docker exec ${{ job.services.postgres.id }} psql -U postgres -c "ALTER SYSTEM SET shared_preload_libraries = 'pg_stat_statements'"
+          docker restart ${{ job.services.postgres.id }}
+          until docker exec ${{ job.services.postgres.id }} pg_isready -U postgres; do sleep 1; done
+          docker exec ${{ job.services.postgres.id }} psql -U postgres -c "CREATE EXTENSION pg_stat_statements"
+      - id: composer-cache
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: ${{ steps.composer-cache.outputs.dir }}
+          key: composer-${{ matrix.php }}-${{ matrix.dbal }}-${{ matrix.orm }}-${{ hashFiles('php/sqlcommenter-doctrine/composer.json') }}
+          restore-keys: composer-${{ matrix.php }}-${{ matrix.dbal }}-${{ matrix.orm }}-
+      - run: composer require --no-interaction --no-update "doctrine/dbal:${{ matrix.dbal }}"
+      - run: composer require --dev --no-interaction --no-update "doctrine/orm:${{ matrix.orm }}"
+      - run: composer update --no-interaction --no-progress
+      - run: vendor/bin/phpunit
