@@ -18,6 +18,8 @@
 exports.fields = {
     CLIENT_TIMEZONE: "client_timezone",
     DB_DRIVER: "db_driver",
+    FILE: "file",
+    FUNC_NAME: "func_name",
     ROUTE: "route",
     TRACE_STATE: "tracestate",
     TRACE_PARENT: "traceparent"
