@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -30,6 +31,9 @@ public class SqlCommenterInterceptor : DbCommandInterceptor, IDbConnectionInterc
     // Recorded for a command whose caller was looked for and not found, so that it is not looked
     // for again at execution, where the stack may hold unrelated frames.
     private static readonly QueryTagInfo NoCaller = new();
+
+    // The method an async or iterator state machine was compiled from, by state machine type.
+    private static readonly ConditionalWeakTable<Type, MethodBase> WrittenMethods = new();
 
     /// <summary>
     /// Initializes a new instance of <see cref="SqlCommenterInterceptor"/>.
@@ -211,9 +215,16 @@ public class SqlCommenterInterceptor : DbCommandInterceptor, IDbConnectionInterc
     private QueryTagInfo? GetTagInfo(DbCommand command)
     {
         var explicitContext = QueryTaggingContext.Current;
-        if (explicitContext != null)
-            return explicitContext;
+        var caller = explicitContext ?? GetCaller(command);
+        // Read as the statement executes: the request flows with the async context, which the
+        // stack does not.
+        var request = RequestTags.Current();
+        if (request == null) return caller;
+        return WithRequest(caller ?? NoCaller, request, isExplicit: explicitContext != null);
+    }
 
+    private QueryTagInfo? GetCaller(DbCommand command)
+    {
         if (_commandCallers.TryGetValue(command, out var caller))
             return ReferenceEquals(caller, NoCaller) ? null : caller;
 
@@ -224,6 +235,29 @@ public class SqlCommenterInterceptor : DbCommandInterceptor, IDbConnectionInterc
         return null;
     }
 
+    /// <summary>
+    /// Values set with <see cref="QueryTaggingContext"/> win, then the request's, then those stack
+    /// inspection found. The request's controller and action name the endpoint even when the
+    /// statement comes from a service it calls.
+    /// </summary>
+    private static QueryTagInfo WithRequest(QueryTagInfo caller, RequestInfo request, bool isExplicit)
+    {
+        var explicitAction = isExplicit && (caller.Controller != null || caller.Action != null);
+        var requestAction = request.Controller != null && !explicitAction;
+        return new QueryTagInfo
+        {
+            FilePath = caller.FilePath,
+            LineNumber = caller.LineNumber,
+            ColumnNumber = caller.ColumnNumber,
+            MemberName = caller.MemberName,
+            FuncName = caller.FuncName,
+            Controller = requestAction ? request.Controller : caller.Controller,
+            Action = requestAction ? request.Action : caller.Action,
+            HttpMethod = isExplicit && caller.HttpMethod != null ? caller.HttpMethod : request.Method,
+            Route = isExplicit && caller.Route != null ? caller.Route : request.Route,
+        };
+    }
+
     private QueryTagInfo? InspectStackForCallerInfo(Type? via = null)
     {
         try
@@ -231,7 +265,7 @@ public class SqlCommenterInterceptor : DbCommandInterceptor, IDbConnectionInterc
             if (CallerFinder.Find(_options.MaxStackDepth, via) is not { Source: { } method } frame)
                 return null;
 
-            var declaringType = method.DeclaringType!;
+            var (declaringType, written) = WrittenMethod(method);
             return new QueryTagInfo
             {
                 // Line 0 is a hidden sequence point: compiler-generated code with no line of its own.
@@ -241,7 +275,7 @@ public class SqlCommenterInterceptor : DbCommandInterceptor, IDbConnectionInterc
                 MemberName = method.Name,
                 FuncName = CallerFinder.FuncName(frame.Type!, frame.Method),
                 Controller = GetControllerName(declaringType),
-                Action = GetActionName(declaringType, method),
+                Action = GetActionName(declaringType, written),
                 HttpMethod = GetHttpMethod(method)
             };
         }
@@ -251,6 +285,24 @@ public class SqlCommenterInterceptor : DbCommandInterceptor, IDbConnectionInterc
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// The method as written, with its type. An async or iterator method runs as <c>MoveNext</c>
+    /// of a state machine nested in its type, which does not carry its name.
+    /// </summary>
+    private static (Type Type, MethodBase Method) WrittenMethod(MethodBase method)
+    {
+        var type = method.DeclaringType!;
+        if (method.Name != "MoveNext" || type.DeclaringType is not { } owner) return (type, method);
+        var written = WrittenMethods.GetValue(type, machine =>
+        {
+            const BindingFlags all = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public
+                | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+            return owner.GetMethods(all).FirstOrDefault(candidate =>
+                candidate.GetCustomAttribute<StateMachineAttribute>(false)?.StateMachineType == machine) ?? method;
+        });
+        return ReferenceEquals(written, method) ? (type, method) : (owner, written);
     }
 
     private static string? GetControllerName(Type type)

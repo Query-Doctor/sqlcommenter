@@ -28,6 +28,9 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Private, so the package declares no ASP.NET Core dependency and a console app runs without
+         the ASP.NET Core runtime. Request tags reach ASP.NET Core only once they find it loaded. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" PrivateAssets="all" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="8.0.0" />
     <PackageReference Include="Microsoft.SourceLink.GitHub" Version="8.0.0" PrivateAssets="All" />
   </ItemGroup>

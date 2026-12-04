@@ -9,6 +9,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" Version="8.0.0" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.8.0" />
     <PackageReference Include="xunit" Version="2.5.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.5.3">
@@ -19,11 +24,14 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="8.0.0" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" Version="8.0.0" />
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="8.0.0" />
+    <!-- For an app that uses this package and the Dapper one together. -->
+    <PackageReference Include="Dapper" Version="2.1.100" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="../../src/QueryDoctor.SqlCommenter.EFCore/QueryDoctor.SqlCommenter.EFCore.csproj" />
     <ProjectReference Include="../../example/Shop/Shop.csproj" />
+    <ProjectReference Include="../../../sqlcommenter-dapper/src/QueryDoctor.SqlCommenter.Dapper/QueryDoctor.SqlCommenter.Dapper.csproj" />
   </ItemGroup>
 
 </Project>

@@ -109,6 +109,14 @@ public class QueryTagInfoTests
     }
 
     [Fact]
+    public void ToSqlComment_SendsTheRouteLast()
+    {
+        var info = new QueryTagInfo { FuncName = "OrderQueries.List", HttpMethod = "GET", Route = "/orders/{id}" };
+        var comment = info.ToSqlComment(includeFrameworkVersion: false);
+        Assert.Equal("/*db_driver='efcore',func_name='OrderQueries.List',method='GET',route='%2Forders%2F%7Bid%7D'*/", comment);
+    }
+
+    [Fact]
     public void ToSqlComment_WithoutFuncNameOmitsTheKey()
     {
         var info = new QueryTagInfo { MemberName = "List" };
