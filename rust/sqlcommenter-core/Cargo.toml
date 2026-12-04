@@ -4,6 +4,16 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.94"
 license = "Apache-2.0"
-description = "The SQLCommenter comment the Rust integrations append: serialization, placement and the calling function's name"
+description = "The SQLCommenter comment the Rust integrations append: serialization, placement, the calling function's name and the request's route"
 
 [dependencies]
+tokio = { version = "1", default-features = false, features = ["rt"], optional = true }
+
+[features]
+# Request scopes, held in a tokio task-local. Off by default: without it no request is ever in
+# scope and comments carry no `method` or `route`. The axum and actix-web middleware crates
+# turn it on.
+tokio = ["dep:tokio"]
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
