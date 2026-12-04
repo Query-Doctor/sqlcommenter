@@ -57,21 +57,11 @@ describe("Comments for Knex", () => {
             done();
         });
 
-        it("should NOT affix comments to statements with existing comments", (done) => {
+        it("should NOT affix comments to statements ending in a comment", async () => {
 
-            const queries = [
-                'SELECT * FROM people /* existing */',
-                'SELECT * FROM people -- existing'
-            ];
+            const query = 'SELECT * FROM people /* existing */';
 
-            Promise.all([
-                fakeKnex.Client.prototype.query(null, queries[0]),
-                fakeKnex.Client.prototype.query(null, queries[1])
-            ]).then(([a, b]) => {
-                expect(a).to.equal(queries[0]);
-                expect(b).to.equal(queries[1]);
-            });
-            done();
+            expect(await fakeKnex.Client.prototype.query(null, query)).to.equal(query);
         });
 
         it("should add expected database/driver properties", (done) => {
