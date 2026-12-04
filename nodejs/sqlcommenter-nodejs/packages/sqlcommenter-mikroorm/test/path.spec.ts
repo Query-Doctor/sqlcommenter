@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert";
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   findProjectRoot,
@@ -114,5 +115,42 @@ test("resolveFilePath with WSL", async (t) => {
     const rawPath = "/wrong/deploy/dir/src/routes/admin.ts:12:15";
     const result = resolveFilePath(rawPath);
     assert.strictEqual(result, `//wsl.localhost/Ubuntu-22.04${projectRoot}/src/routes/admin.ts:12:15`);
+  });
+});
+
+test("resolveFilePath for a project inside a directory named src", async (t) => {
+  // `<tmp>/home/me/src/shop`, a checkout under ~/src. The real path, since V8 reports
+  // real paths and macOS's /tmp is a link to /private/tmp.
+  const tmp = realpathSync(mkdtempSync(join(tmpdir(), "sqlcommenter-")));
+  const shop = join(tmp, "home", "me", "src", "shop");
+  mkdirSync(join(shop, "src"), { recursive: true });
+  mkdirSync(join(shop, "lib"));
+  writeFileSync(join(shop, "tsconfig.json"), "{}");
+  writeFileSync(join(shop, "src", "db.ts"), "");
+  writeFileSync(join(shop, "lib", "db.ts"), "");
+  const cwd = process.cwd();
+  t.after(() => {
+    process.chdir(cwd);
+    _resetProjectRootCache();
+    rmSync(tmp, { recursive: true, force: true });
+  });
+
+  // Resolves `raw` in a process started in `dir`.
+  const resolveFrom = (dir: string, raw: string) => {
+    process.chdir(dir);
+    _resetProjectRootCache();
+    return resolveFilePath(raw);
+  };
+
+  for (const [where, dir] of [["the project", shop], ["the filesystem root", "/"], ["a directory above the project", tmp]]) {
+    await t.test(`keeps the path of a file that exists, started from ${where}`, () => {
+      assert.strictEqual(resolveFrom(dir, `${shop}/src/db.ts:3:7`), `${shop}/src/db.ts:3:7`);
+      assert.strictEqual(resolveFrom(dir, `${shop}/lib/db.ts:3:7`), `${shop}/lib/db.ts:3:7`);
+    });
+  }
+
+  await t.test("rebuilds a relocated path inside the project from the src/ below the root", () => {
+    const relocated = `${shop}/.amplify-hosting/compute/src/routes/admin.ts:12:15`;
+    assert.strictEqual(resolveFrom(shop, relocated), `${shop}/src/routes/admin.ts:12:15`);
   });
 });
