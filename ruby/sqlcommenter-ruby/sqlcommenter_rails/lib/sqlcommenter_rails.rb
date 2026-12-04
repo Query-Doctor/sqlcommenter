@@ -1,23 +1,59 @@
-#!/usr/bin/ruby
-#
-# Copyright 2019 Google LLC
-#
-# Licensed under the Apache License, Version 2.0 (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at
-#
-#      http://www.apache.org/licenses/LICENSE-2.0
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
-
 # frozen_string_literal: true
 
-require 'marginalia'
-require 'marginalia-opencensus'
+require_relative "sqlcommenter_rails/version"
+require_relative "sqlcommenter_rails/caller_finder"
+require_relative "sqlcommenter_rails/comment"
+require_relative "sqlcommenter_rails/transformer"
 
-require_relative 'sqlcommenter_rails/marginalia_components'
-require_relative 'sqlcommenter_rails/version'
+# Tags every statement Active Record sends with the app code that issued it.
+module SqlcommenterRails
+  class ConfigurationError < StandardError; end
+
+  CALLER_KEY = :sqlcommenter_rails_caller
+  DB_DRIVER = "activerecord"
+
+  # The same tags as query log tags, for an app that turned those on. The two procs read the
+  # caller the Transformer found for the statement being tagged.
+  QUERY_LOG_TAGS = {
+    db_driver: DB_DRIVER,
+    file: -> { SqlcommenterRails.current_caller&.file },
+    func_name: -> { SqlcommenterRails.current_caller&.func_name },
+  }.freeze
+
+  class << self
+    def tags(found)
+      { "db_driver" => DB_DRIVER, "file" => found&.file, "func_name" => found&.func_name }
+    end
+
+    def current_caller
+      Thread.current[CALLER_KEY]
+    end
+
+    def with_caller(found)
+      Thread.current[CALLER_KEY] = found
+      yield
+    ensure
+      Thread.current[CALLER_KEY] = nil
+    end
+
+    # Checked only when the app turned query log tags on. Each setting refused here would
+    # make the tags unreadable or wrong.
+    def check_config!(config)
+      if config.query_log_tags_format != :sqlcommenter
+        raise ConfigurationError, "sqlcommenter_rails needs config.active_record.query_log_tags_format = :sqlcommenter " \
+                                  "(it is #{config.query_log_tags_format.inspect}); Query Doctor cannot read the legacy format"
+      end
+      if config.query_log_tags_prepend_comment
+        raise ConfigurationError, "sqlcommenter_rails needs config.active_record.query_log_tags_prepend_comment off; " \
+                                  "Query Doctor reads only a comment at the end of the statement"
+      end
+      if config.cache_query_log_tags
+        raise ConfigurationError, "sqlcommenter_rails needs config.active_record.cache_query_log_tags off; " \
+                                  "a cached comment would give every statement the first one's file"
+      end
+      nil
+    end
+  end
+end
+
+require_relative "sqlcommenter_rails/railtie"

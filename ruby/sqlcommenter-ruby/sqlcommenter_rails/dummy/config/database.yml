@@ -1,0 +1,3 @@
+test:
+  adapter: postgresql
+  url: <%= "postgres://#{ENV.fetch("SQLCOMMENTER_PG")}" %>
