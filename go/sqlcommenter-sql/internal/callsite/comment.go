@@ -1,10 +1,4 @@
-// Package sqlcommenter tags every statement sent through a database/sql driver
-// with the application function that issued it, as a trailing SQL comment:
-//
-//	SELECT 1/*db_driver='database%2Fsql',file='handlers%2Fusers.go%3A42',func_name='handlers.(*Server).GetUser'*/
-//
-// The comment format matches the Node sqlcommenter packages byte for byte.
-package sqlcommenter
+package callsite
 
 import (
 	"sort"
@@ -68,10 +62,10 @@ func trimEnd(s string) string {
 	return strings.TrimRightFunc(s, unicode.IsSpace)
 }
 
-// hasTrailingComment reports whether the statement already ends with a comment,
+// HasTrailingComment reports whether the statement already ends with a comment,
 // optionally followed by ';'. Only the end counts: an optimizer hint at the
 // start or a "*/" inside a string literal is not a tag comment.
-func hasTrailingComment(sql string) bool {
+func HasTrailingComment(sql string) bool {
 	end := trimEnd(sql)
 	if strings.HasSuffix(end, ";") {
 		end = trimEnd(end[:len(end)-1])
@@ -79,10 +73,10 @@ func hasTrailingComment(sql string) bool {
 	return strings.HasSuffix(end, "*/")
 }
 
-// appendComment puts the comment at the end of the statement, before a
+// AppendComment puts the comment at the end of the statement, before a
 // trailing ';' if there is one: pg_stat_statements drops a comment that
 // follows the ';'.
-func appendComment(sql, comment string) string {
+func AppendComment(sql, comment string) string {
 	end := trimEnd(sql)
 	if !strings.HasSuffix(end, ";") {
 		return sql + comment

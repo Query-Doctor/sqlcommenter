@@ -7,6 +7,8 @@ import (
 	"errors"
 	"io"
 	"reflect"
+
+	"github.com/query-doctor/sqlcommenter/go/sqlcommenter-sql/internal/callsite"
 )
 
 // Option configures the wrapper.
@@ -25,7 +27,7 @@ func WithSkipPackages(prefixes ...string) Option {
 }
 
 type commenter struct {
-	r *resolver
+	r *callsite.Resolver
 }
 
 func newCommenter(opts []Option, wrapped ...any) *commenter {
@@ -54,10 +56,7 @@ func typePackage(v any) string {
 // tag appends the caller comment unless the statement already ends with one.
 // It must be called directly from the conn method database/sql invoked.
 func (c *commenter) tag(query string) string {
-	if hasTrailingComment(query) {
-		return query
-	}
-	return appendComment(query, c.r.comment(2))
+	return c.r.Tag(query, 2)
 }
 
 // WrapConnector returns a connector whose connections tag every statement.
