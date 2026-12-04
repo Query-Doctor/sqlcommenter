@@ -1,4 +1,4 @@
-//! Names the function that wrote a `tag!` call, from the type name of a fn item the macro
+//! Names the function that contains a call site, from the type name of a fn item the macro
 //! declares inside it.
 //!
 //! `std::any::type_name` is documented as best-effort: its output is not guaranteed stable
@@ -6,13 +6,13 @@
 //! there is no `function!()` macro.
 
 /// Name of the fn item `caller_comment!` declares at the call site.
-pub(crate) const HELPER: &str = "__sqlcommenter_caller";
+pub const HELPER: &str = "__sqlcommenter_caller";
 
 /// Turns `type_name` of the helper fn into the calling function's name:
 /// drops the helper, every `{{closure}}` segment (async fn bodies and closures), and the
 /// call site's module path, so `acme_shop::users::load_user::{{closure}}::<helper>` with
 /// module `acme_shop::users` becomes `load_user`. Paths outside that module stay whole.
-pub(crate) fn func_name(helper_type_name: &str, module_path: &str) -> String {
+pub fn func_name(helper_type_name: &str, module_path: &str) -> String {
     let path = helper_type_name
         .strip_suffix(HELPER)
         .and_then(|p| p.strip_suffix("::"))
@@ -37,7 +37,7 @@ pub(crate) fn func_name(helper_type_name: &str, module_path: &str) -> String {
     out
 }
 
-#[doc(hidden)]
+/// `std::any::type_name` of the value's type; `caller_comment!` passes it the fn it declares.
 pub fn type_name_of<T>(_: T) -> &'static str {
     std::any::type_name::<T>()
 }

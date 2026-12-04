@@ -3,7 +3,7 @@
 
 /// Encodes like JavaScript's `encodeURIComponent`: `A-Z a-z 0-9 - _ . ! ~ * ' ( )` stay as
 /// they are, every other UTF-8 byte becomes `%XX` with uppercase hex (a space is `%20`).
-pub(crate) fn encode_uri_component(value: &str) -> String {
+pub fn encode_uri_component(value: &str) -> String {
     const HEX: &[u8; 16] = b"0123456789ABCDEF";
     let mut out = String::with_capacity(value.len());
     for &byte in value.as_bytes() {
@@ -29,7 +29,7 @@ fn serialize_part(raw: &str) -> String {
 
 /// Builds `/*db_driver='…',file='…',func_name='…'*/`. The keys are written in this fixed
 /// order, which is the alphabetical order the Node reference sorts them into.
-pub(crate) fn serialize_comment(db_driver: &str, file: &str, func_name: &str) -> String {
+pub fn serialize_comment(db_driver: &str, file: &str, func_name: &str) -> String {
     let tags = [
         ("db_driver", db_driver),
         ("file", file),
@@ -50,7 +50,7 @@ fn js_trim_end(s: &str) -> &str {
 
 /// True when the statement already ends with a comment, optionally followed by `;`.
 /// A comment anywhere else (an optimizer hint, `*/` inside a string) does not count.
-pub(crate) fn already_has_trailing_comment(sql: &str) -> bool {
+pub fn already_has_trailing_comment(sql: &str) -> bool {
     let mut end = js_trim_end(sql);
     if let Some(stripped) = end.strip_suffix(';') {
         end = js_trim_end(stripped);
@@ -60,7 +60,7 @@ pub(crate) fn already_has_trailing_comment(sql: &str) -> bool {
 
 /// Appends the comment, keeping a trailing `;` last: pg_stat_statements drops a comment
 /// that follows the `;`. Without a trailing `;` the result is exactly `sql + comment`.
-pub(crate) fn append_comment(sql: &str, comment: &str) -> String {
+pub fn append_comment(sql: &str, comment: &str) -> String {
     let end = js_trim_end(sql);
     match end.strip_suffix(';') {
         Some(body) => format!("{}{comment};", js_trim_end(body)),

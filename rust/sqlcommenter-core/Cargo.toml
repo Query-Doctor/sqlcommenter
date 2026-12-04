@@ -1,0 +1,9 @@
+[package]
+name = "sqlcommenter-core"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.94"
+license = "Apache-2.0"
+description = "The SQLCommenter comment the Rust integrations append: serialization, placement and the calling function's name"
+
+[dependencies]

@@ -1,8 +1,6 @@
 //! Tags sqlx queries with a SQLCommenter comment naming the file and function that issued them.
 
-mod caller;
 mod executor;
-mod serialize;
 
 pub use executor::{Tagged, tag_sql};
 
@@ -17,21 +15,9 @@ pub const DB_DRIVER: &str = "sqlx";
 /// same `&'static str`.
 #[macro_export]
 macro_rules! caller_comment {
-    () => {{
-        fn __sqlcommenter_caller() {}
-        static COMMENT: ::std::sync::OnceLock<::std::string::String> = ::std::sync::OnceLock::new();
-        COMMENT
-            .get_or_init(|| {
-                $crate::__private::build_comment(
-                    $crate::__private::type_name_of(__sqlcommenter_caller),
-                    ::std::module_path!(),
-                    ::std::file!(),
-                    ::std::line!(),
-                    ::std::column!(),
-                )
-            })
-            .as_str()
-    }};
+    () => {
+        $crate::__private::sqlcommenter_core::caller_comment!($crate::DB_DRIVER)
+    };
 }
 
 /// Wraps an executor so every statement it runs carries this call site's comment.
@@ -56,7 +42,8 @@ macro_rules! tag {
 
 #[doc(hidden)]
 pub mod __private {
-    pub use crate::caller::type_name_of;
+    pub use sqlcommenter_core;
+    pub use sqlcommenter_core::type_name_of;
 
     /// Builds a call site's comment from what `caller_comment!` captured there.
     pub fn build_comment(
@@ -66,10 +53,13 @@ pub mod __private {
         line: u32,
         column: u32,
     ) -> String {
-        crate::serialize::serialize_comment(
+        sqlcommenter_core::build_comment(
             crate::DB_DRIVER,
-            &format!("{file}:{line}:{column}"),
-            &crate::caller::func_name(helper_type_name, module_path),
+            helper_type_name,
+            module_path,
+            file,
+            line,
+            column,
         )
     }
 }

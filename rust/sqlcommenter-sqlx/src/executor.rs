@@ -1,13 +1,13 @@
 //! An `Executor` that appends a call site's comment to every statement it sends.
 
+use std::borrow::Cow;
+
 use futures_core::future::BoxFuture;
 use futures_core::stream::BoxStream;
 use sqlx::error::BoxDynError;
 use sqlx::{
     AssertSqlSafe, Database, Describe, Either, Error, Execute, Executor, SqlSafeStr, SqlStr,
 };
-
-use crate::serialize::{already_has_trailing_comment, append_comment};
 
 /// Wraps an executor (`&Pool<Postgres>`, `&mut PgConnection`, `&mut *transaction`) so each
 /// statement it runs ends with `comment`. Build it with [`tag!`](crate::tag).
@@ -29,12 +29,12 @@ impl<E> Tagged<E> {
 
 /// Returns `sql` with `comment` appended, or unchanged when it already ends with a comment.
 pub fn tag_sql(sql: SqlStr, comment: &str) -> SqlStr {
-    if already_has_trailing_comment(sql.as_str()) {
-        return sql;
+    match sqlcommenter_core::tag_sql(sql.as_str(), comment) {
+        Cow::Borrowed(_) => sql,
+        // The comment is built from the call site alone (file, line, function), never from
+        // input, so the appended text adds nothing an attacker controls.
+        Cow::Owned(tagged) => AssertSqlSafe(tagged).into_sql_str(),
     }
-    // The comment is built from the call site alone (file, line, function), never from
-    // input, so the appended text adds nothing an attacker controls.
-    AssertSqlSafe(append_comment(sql.as_str(), comment)).into_sql_str()
 }
 
 /// A query whose SQL text gets the comment; arguments, statement and persistence pass through.
