@@ -33,7 +33,7 @@ one reads the other.
   `/_/src/...`.
 - `func_name`: `SimpleClassName.Method`, with nested classes joined by `.`. An async method or an
   iterator is named as written, not after its compiler-generated `MoveNext`; a local function by
-  its own name. Omitted in a lambda and in top-level statements.
+  its own name; a lambda after the method that holds it. Omitted in top-level statements.
 - `db_driver`: always `dapper`.
 
 `file` needs your app's debug symbols: a `.pdb` beside the `.dll`, or embedded with
