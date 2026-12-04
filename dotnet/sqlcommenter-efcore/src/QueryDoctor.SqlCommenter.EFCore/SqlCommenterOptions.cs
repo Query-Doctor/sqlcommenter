@@ -17,10 +17,11 @@ public class SqlCommenterOptions
     public bool EnableStackInspection { get; set; } = true;
 
     /// <summary>
-    /// Maximum stack depth to inspect. Higher values provide
-    /// better accuracy but increase overhead. Default: 30.
+    /// Maximum number of stack frames, counted from the interceptor, searched for the
+    /// application's frame. EF Core alone can put more than 40 frames above it, as in an async
+    /// SaveChanges. Default: 100.
     /// </summary>
-    public int MaxStackDepth { get; set; } = 30;
+    public int MaxStackDepth { get; set; } = 100;
 
     /// <summary>
     /// Whether to include the EF Core framework version in comments.

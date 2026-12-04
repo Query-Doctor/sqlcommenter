@@ -103,6 +103,32 @@ public sealed class PostgresEndToEndTests : IDisposable
     }
 
     [PostgresFact]
+    public async Task AnAsyncAggregateTagsItsCallSite()
+    {
+        var line = Line() + 1;
+        var count = await _db.Customers.CountAsync(c => c.Name != "");
+
+        Assert.Equal(2, count);
+        var tags = ReadTags(Recorded("sqlc_ef_customer"));
+        Assert.Equal((ThisFile(), line), CallSite(tags["file"]));
+        Assert.Equal("PostgresEndToEndTests.AnAsyncAggregateTagsItsCallSite", tags["func_name"]);
+    }
+
+    [PostgresFact]
+    public async Task AnInsertFromSaveChangesTagsItsCallSite()
+    {
+        _db.Customers.Add(new Customer { Name = "c" });
+        var line = Line() + 1;
+        await _db.SaveChangesAsync();
+
+        var text = Recorded("INSERT INTO sqlc_ef_customer");
+        _output.WriteLine("SaveChanges insert stored: " + text);
+        var tags = ReadTags(text);
+        Assert.Equal((ThisFile(), line), CallSite(tags["file"]));
+        Assert.Equal("PostgresEndToEndTests.AnInsertFromSaveChangesTagsItsCallSite", tags["func_name"]);
+    }
+
+    [PostgresFact]
     public async Task AQueryInALambdaIsNamedAfterTheMethodHoldingIt()
     {
         var line = Line() + 1;
