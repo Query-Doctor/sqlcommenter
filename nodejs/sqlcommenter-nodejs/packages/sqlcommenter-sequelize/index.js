@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-const {hasComment} = require('./util');
+const {hasComment, appendComment} = require('./util');
 const provider = require('./provider');
 const hook = require('./hooks');
 
@@ -87,7 +87,7 @@ exports.wrapSequelize = (sequelize, include={}, options={}) => {
         }).join(',');
                
         if (commentStr && commentStr.length > 0)
-            sql = `${sql} /*${commentStr}*/`;
+            sql = appendComment(sql, `/*${commentStr}*/`);
         
         return run.apply(this, [sql, sql_options]);
     }

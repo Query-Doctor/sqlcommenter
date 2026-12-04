@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-const {hasComment} = require('./util');
+const {hasComment, appendComment} = require('./util');
 const provider = require('./provider');
 const hook = require('./hooks');
 
@@ -95,10 +95,11 @@ exports.wrapMainKnex = (Knex, include={}, options={}) => {
             return `${uri_encoded_key}='${uri_encoded_value}'`;
         }).join(',');
         
+        const commented = appendComment(sqlStmt, `/*${commentStr}*/`);
         if (typeof obj === 'string') {
-            obj = {sql: `${sqlStmt} /*${commentStr}*/`};
+            obj = {sql: commented};
         } else {
-            obj.sql = `${sqlStmt} /*${commentStr}*/`;
+            obj.sql = commented;
         }
 
         return query.apply(this, [conn, obj]);

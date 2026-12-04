@@ -64,3 +64,19 @@ const latestSpan = (span) => {
     /* c8 ignore next */
     return children[children.length - 1];
 }
+
+/**
+ * Appends the comment to a statement, separated by a space. A trailing `;` stays
+ * last: with the comment after it, Postgres records the statement without the
+ * comment.
+ *
+ * @param {String} sql The SQL statement
+ * @param {String} comment The comment, `/*...*\/`
+ * @return {String} The statement with the comment
+ */
+exports.appendComment = (sql, comment) => {
+    const end = sql.trimEnd();
+    if (!end.endsWith(';'))
+        return `${sql} ${comment}`;
+    return `${end.slice(0, -1).trimEnd()} ${comment};`;
+}
