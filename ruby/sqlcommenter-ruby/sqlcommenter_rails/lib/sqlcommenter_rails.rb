@@ -3,6 +3,7 @@
 require_relative "sqlcommenter_rails/version"
 require_relative "sqlcommenter_rails/caller_finder"
 require_relative "sqlcommenter_rails/comment"
+require_relative "sqlcommenter_rails/request_tags"
 require_relative "sqlcommenter_rails/transformer"
 
 # Tags every statement Active Record sends with the app code that issued it.
@@ -20,9 +21,15 @@ module SqlcommenterRails
     func_name: -> { SqlcommenterRails.current_caller&.func_name },
   }.freeze
 
+  # Query log tags hand a one-argument proc the ExecutionContext. Added only where the app's
+  # own list lacks the key: Rails adds `controller` and `action` itself when it can.
+  REQUEST_QUERY_LOG_TAGS = RequestTags::KEYS.to_h do |key|
+    [key.to_sym, ->(context) { RequestTags.from(context)[key] }]
+  end.freeze
+
   class << self
-    def tags(found)
-      { "db_driver" => DB_DRIVER, "file" => found&.file, "func_name" => found&.func_name }
+    def tags(found, request = {})
+      { "db_driver" => DB_DRIVER, "file" => found&.file, "func_name" => found&.func_name, **request }
     end
 
     def current_caller

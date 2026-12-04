@@ -24,7 +24,8 @@ module SqlcommenterRails
     end
 
     check_config!(config)
-    ActiveRecord::QueryLogs.tags = ActiveRecord::QueryLogs.tags + [QUERY_LOG_TAGS]
+    present = ActiveRecord::QueryLogs.tags.flat_map { |tag| tag.is_a?(Hash) ? tag.keys : [tag] }.map(&:to_sym)
+    ActiveRecord::QueryLogs.tags = ActiveRecord::QueryLogs.tags + [QUERY_LOG_TAGS.merge(REQUEST_QUERY_LOG_TAGS.except(*present))]
     ActiveRecord.query_transformers[index] = Transformer.new(finder, query_logs: ActiveRecord::QueryLogs)
   end
 

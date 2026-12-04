@@ -3,7 +3,8 @@
 module SqlcommenterRails
   # An entry in ActiveRecord.query_transformers, which Active Record runs on every statement
   # before it looks the statement up in its prepared statement pool. The tags are the same on
-  # every call from one line, so each call site prepares its statement once.
+  # every call from one line within one route, so each call site prepares its statement once per
+  # route.
   class Transformer
     # `query_logs` is ActiveRecord::QueryLogs when the app turned query log tags on. This
     # transformer then takes its place, so the app's tags and ours share one comment.
@@ -24,7 +25,7 @@ module SqlcommenterRails
         if @query_logs
           SqlcommenterRails.with_caller(found) { @query_logs.call(body, connection) }
         else
-          "#{body}#{Comment.serialize(SqlcommenterRails.tags(found))}"
+          "#{body}#{Comment.serialize(SqlcommenterRails.tags(found, RequestTags.current))}"
         end
       # pg_stat_statements drops a comment that follows the `;`, so the `;` stays last.
       semicolon ? "#{tagged};" : tagged

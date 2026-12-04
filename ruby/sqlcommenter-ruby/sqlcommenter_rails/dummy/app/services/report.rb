@@ -6,6 +6,10 @@ class Report
     Post.where(title: title).to_a
   end
 
+  def self.title_of(id)
+    Post.find(id).title
+  end
+
   def self.author_name(post)
     post.author.name
   end

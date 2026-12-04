@@ -1,7 +1,8 @@
 # sqlcommenter_rails
 
 Adds a [SQLCommenter](https://google.github.io/sqlcommenter/) comment to every statement Active
-Record sends, naming the file, line and method in your code that issued it.
+Record sends, naming the file, line and method in your code that issued it, and the route,
+method, controller and action of the request it was sent in.
 
 ```ruby
 # Gemfile
@@ -34,6 +35,7 @@ call site prepares its statement once and reuses it.
   at top level, in class bodies and in views, whose compiled methods have generated names; a
   lazy load in a view still gets the template's path and line as `file`.
 - `db_driver`: always `activerecord`.
+- `route`, `method`, `controller` and `action`: see [Request keys](#request-keys).
 
 The frames are chosen by this gem, not by `Rails.backtrace_cleaner`, which drops `spec/` and
 `db/`.
@@ -42,12 +44,42 @@ Values are encoded the way the Node packages in this repository encode them, and
 sorted. A statement that already ends in a comment is sent unchanged. A trailing `;` stays after
 the comment.
 
+## Request keys
+
+A statement sent while a controller action runs also carries:
+
+- `route`: the matched route's pattern as `bin/rails routes` prints it, such as
+  `/posts/:id(.:format)`, from `request.route_uri_pattern`. Never the request path.
+- `method`: `request.request_method`, after a `_method` override. A HEAD request, which Rails
+  serves with the GET route, stays `HEAD`.
+- `controller` and `action`: `controller_name` and `action_name`, the values Rails' own query log
+  tags send (`posts` for `Admin::PostsController`).
+
+```sql
+SELECT "posts".* FROM "posts" WHERE "posts"."id" = $1 LIMIT $2/*action='show',controller='posts',db_driver='activerecord',file='%2Fsrv%2Fshop%2Fapp%2Fservices%2Freport.rb%3A6',func_name='Report.title_of',method='GET',route='%2Fposts%2F%3Aid(.%3Aformat)'*/
+```
+
+They come from the controller Rails records in `ActiveSupport::ExecutionContext` for its own query
+log tags. Rails records it for every action of a controller built on `ActionController::Base` or
+`ActionController::API`, whether or not query log tags are on, and clears it when the request
+ends. `ExecutionContext` is internal to Rails (`:nodoc:`); it is the same on Rails 7.2, 8.0 and
+8.1.
+
+A statement outside a controller action carries none of the four: a job, a console, a rake task,
+a test with no request, a Rack app mounted in the routes, or middleware running before the
+router. In a mounted engine the route is the engine's own pattern, without the path it is
+mounted at.
+
+Prepared statements stay on. Every request that matches one route sends the same four values, so
+a call site sends one statement text per route and prepares it once on each connection.
+
 ## Apps that use query log tags
 
 Rails' own query log tags (`config.active_record.query_log_tags_enabled`) append a comment of
 their own, and Query Doctor reads only the last comment. When an app has them on, this gem adds
 its tags to Rails' list instead, so `application`, `controller`, `action` and the rest share one
-comment with `file`. Rails then encodes the values, escaping `!`, `'`, `(`, `)` and `*` as well;
+comment with `file`. Of the request keys, it adds only those the app's list lacks, so a key Rails
+already sends, such as its own `controller`, is not sent twice. Rails then encodes the values, escaping `!`, `'`, `(`, `)` and `*` as well;
 they decode to the same text. Rails also turns prepared statements off whenever query log tags
 are on; that comes with Rails' tags, not with this gem.
 

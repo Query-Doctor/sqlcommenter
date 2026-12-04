@@ -1,0 +1,8 @@
+# frozen_string_literal: true
+
+Rails.application.routes.draw do
+  get "/posts/:id", to: "posts#show"
+  patch "/posts/:id", to: "posts#update"
+  # A second route to the same action, so one call site is reached from two routes.
+  get "/authors/:author_id/posts/:id", to: "posts#show"
+end
