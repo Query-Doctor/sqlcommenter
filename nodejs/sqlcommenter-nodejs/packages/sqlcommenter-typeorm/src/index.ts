@@ -1,4 +1,4 @@
-import { alreadyHasTrailingComment, serializeTags, type Tag } from "./sqlcommenter.js";
+import { alreadyHasTrailingComment, appendComment, serializeTags, type Tag } from "./sqlcommenter.js";
 import { als } from "./als.js";
 import { pushW3CTraceContext } from "./tracing.js";
 import { resolveFilePath } from "./path.js";
@@ -187,7 +187,7 @@ function patchQueryRunnerPrototype(proto: any) {
             }
           }
           const sqlComment = serializeTags(tags);
-          args[0] = query + sqlComment;
+          args[0] = appendComment(query, sqlComment);
         }
       } catch {
         // never let comment generation break query execution

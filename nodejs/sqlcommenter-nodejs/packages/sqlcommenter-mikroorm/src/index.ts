@@ -1,4 +1,4 @@
-import { alreadyHasTrailingComment, serializeTags, type Tag } from "./sqlcommenter.js";
+import { alreadyHasTrailingComment, appendComment, serializeTags, type Tag } from "./sqlcommenter.js";
 import { als } from "./als.js";
 import { pushW3CTraceContext } from "./tracing.js";
 import { resolveFilePath } from "./path.js";
@@ -176,7 +176,7 @@ function buildOnQuery(
           tags.push([key, String(requestContext[key])]);
         }
       }
-      return sql + serializeTags(tags);
+      return appendComment(sql, serializeTags(tags));
     } catch {
       // never let comment generation break query execution
       return sql;

@@ -49,5 +49,22 @@ export function serializeTags(tags: Tag[]): string {
  * hint or a `*` + `/` inside a string literal, is not our tags.
  */
 export function alreadyHasTrailingComment(sql: string): boolean {
-  return sql.trimEnd().endsWith("*/");
+  let end = sql.trimEnd();
+  if (end.endsWith(";")) {
+    end = end.slice(0, -1).trimEnd();
+  }
+  return end.endsWith("*/");
+}
+
+/**
+ * Appends the tags to a statement. A trailing `;` stays last: with the comment after
+ * it, Postgres records the statement without the comment (pg_stat_statements drops it).
+ * A statement with no trailing `;` gets exactly `sql + comment`, as before.
+ */
+export function appendComment(sql: string, comment: string): string {
+  const end = sql.trimEnd();
+  if (!end.endsWith(";")) {
+    return sql + comment;
+  }
+  return `${end.slice(0, -1).trimEnd()}${comment};`;
 }

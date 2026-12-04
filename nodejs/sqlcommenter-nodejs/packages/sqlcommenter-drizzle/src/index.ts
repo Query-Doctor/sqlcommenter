@@ -1,4 +1,4 @@
-import { alreadyHasTrailingComment, serializeTags } from "./sqlcommenter.js";
+import { alreadyHasTrailingComment, appendComment, serializeTags } from "./sqlcommenter.js";
 import { als } from "./als.js";
 import { pushW3CTraceContext } from "./tracing.js";
 import { resolveFilePath } from "./path.js";
@@ -410,7 +410,7 @@ function patchSession(session: DriverSession) {
             }
           }
           const sqlComment = serializeTags(tags);
-          query.sql += sqlComment;
+          query.sql = appendComment(query.sql, sqlComment);
         }
       }
       return Reflect.apply(target, thisArg, args);
