@@ -87,7 +87,7 @@ public class SqlCommenterInterceptor : DbCommandInterceptor
                 var comment = tagInfo.ToSqlComment(_options.IncludeFrameworkVersion);
                 if (!string.IsNullOrEmpty(comment))
                 {
-                    command.CommandText = $"{command.CommandText} {comment}";
+                    command.CommandText = Append(command.CommandText, comment);
                 }
             }
         }
@@ -95,6 +95,14 @@ public class SqlCommenterInterceptor : DbCommandInterceptor
         {
             // Never fail a query due to tagging errors
         }
+    }
+
+    /// <summary>Keeps a trailing <c>;</c> last: Postgres records a statement without a comment that follows it.</summary>
+    private static string Append(string sql, string comment)
+    {
+        var end = sql.TrimEnd();
+        if (!end.EndsWith(';')) return $"{sql} {comment}";
+        return $"{end[..^1].TrimEnd()} {comment};";
     }
 
     private QueryTagInfo? GetTagInfo()
