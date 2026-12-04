@@ -102,8 +102,8 @@ func TestSkipFrame(t *testing.T) {
 		{"time.goFunc", "/go/src/time/sleep.go", true},
 	}
 	for _, c := range cases {
-		if got := r.skipFrame(runtime.Frame{Function: c.fn, File: c.file}); got != c.skip {
-			t.Errorf("skipFrame(%s, %s) = %v, want %v", c.fn, c.file, got, c.skip)
+		if got := r.SkipFrame(runtime.Frame{Function: c.fn, File: c.file}); got != c.skip {
+			t.Errorf("SkipFrame(%s, %s) = %v, want %v", c.fn, c.file, got, c.skip)
 		}
 	}
 }
@@ -122,8 +122,8 @@ func TestDotlessMainModuleIsApplicationCode(t *testing.T) {
 		"net/http.(*conn).serve":   true,
 		"shopping/cart.Add":        true, // another dotless path: treated as standard library
 	} {
-		if got := r.skipFrame(runtime.Frame{Function: fn, File: "/x/x.go"}); got != skip {
-			t.Errorf("skipFrame(%s) = %v, want %v", fn, got, skip)
+		if got := r.SkipFrame(runtime.Frame{Function: fn, File: "/x/x.go"}); got != skip {
+			t.Errorf("SkipFrame(%s) = %v, want %v", fn, got, skip)
 		}
 	}
 }
@@ -139,5 +139,27 @@ func TestCommentWithoutApplicationFrame(t *testing.T) {
 	}
 	if got := r.commentUncached(0); got != want {
 		t.Errorf("commentUncached = %s, want %s", got, want)
+	}
+}
+
+// A configured generated file is skipped only for methods on Queries, the
+// shape a query generator writes; an application file of the same name is not.
+func TestGeneratedFiles(t *testing.T) {
+	r := New(Config{Driver: "pgx", GeneratedFiles: []string{"batch.go"}})
+	for _, c := range []struct {
+		fn, file string
+		skip     bool
+	}{
+		{"github.com/acme/shop/db.(*Queries).CreateUsers", "/x/db/batch.go", true},
+		{"github.com/acme/shop/db.(*CreateUsersBatchResults).Exec", "/x/db/batch.go", false},
+		{"github.com/acme/shop/jobs.RunBatch", "/x/jobs/batch.go", false},
+		{"github.com/acme/shop/db.(*Queries).CreateUsers", "/x/db/batches.go", false},
+	} {
+		if got := r.SkipFrame(runtime.Frame{Function: c.fn, File: c.file}); got != c.skip {
+			t.Errorf("SkipFrame(%s, %s) = %v, want %v", c.fn, c.file, got, c.skip)
+		}
+	}
+	if New(Config{Driver: "database/sql"}).SkipFrame(runtime.Frame{Function: "github.com/acme/shop/db.(*Queries).CreateUsers", File: "/x/db/batch.go"}) {
+		t.Error("batch.go skipped without being configured")
 	}
 }
