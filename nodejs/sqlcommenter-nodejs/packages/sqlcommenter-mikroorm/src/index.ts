@@ -18,6 +18,13 @@ function isValidCaller(line: string): boolean {
   if (line.includes("node_modules")) {
     return false;
   }
+  // A query that waited on I/O resumes from Node's microtask queue, so a Node frame
+  // (`node:internal/process/task_queues`) can sit below the ORM's frames, and an awaited
+  // `Promise.all` adds a frame with no location at all. Neither is the app's code.
+  const location = line.match(filepathRegex)?.[1];
+  if (!location || location.startsWith("node:")) {
+    return false;
+  }
   if (line.includes(`${LIBRARY_NAME}/test/`)) {
     return true;
   }
@@ -112,8 +119,11 @@ export function _resetCallerCache() {
   callerCache.clear();
 }
 
-// `stack` is an Error built in `traceCaller`, so its second line is `traceCaller`'s own frame.
-function callerFromStack(stack: string | undefined): CallerInfo | undefined {
+/**
+ * @internal Exported for testing only.
+ * `stack` is an Error built in `traceCaller`, so its second line is `traceCaller`'s own frame.
+ */
+export function callerFromStack(stack: string | undefined): CallerInfo | undefined {
   if (!stack) {
     return;
   }
