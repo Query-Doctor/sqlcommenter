@@ -1,0 +1,57 @@
+name: .NET Dapper Tests
+
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - dotnet/sqlcommenter-dapper/**
+      - .github/workflows/dotnet-dapper-tests.yaml
+  pull_request:
+    paths:
+      - dotnet/sqlcommenter-dapper/**
+      - .github/workflows/dotnet-dapper-tests.yaml
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        # .NET 10 and 11 are the supported releases. Dapper ships one line, 2.1: its first and latest release.
+        dotnet: ["10.0", "11.0"]
+        dapper: ["2.1.1", "2.1.100"]
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: pw
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      SQLCOMMENTER_PG: postgres:pw@localhost:5432/postgres
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ matrix.dotnet }}.x
+      - uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-dapper-${{ matrix.dotnet }}-${{ matrix.dapper }}-${{ hashFiles('dotnet/sqlcommenter-dapper/**/*.csproj', 'dotnet/sqlcommenter-dapper/Directory.Build.props') }}
+          restore-keys: nuget-dapper-${{ matrix.dotnet }}-
+      # Service containers take no command line, so pg_stat_statements is loaded with ALTER SYSTEM and a restart.
+      - run: |
+          docker exec ${{ job.services.postgres.id }} psql -U postgres -c "ALTER SYSTEM SET shared_preload_libraries = 'pg_stat_statements'"
+          docker restart ${{ job.services.postgres.id }}
+          until docker exec ${{ job.services.postgres.id }} pg_isready -U postgres; do sleep 1; done
+          docker exec ${{ job.services.postgres.id }} psql -U postgres -c "CREATE EXTENSION pg_stat_statements"
+      - run: dotnet test --project test/QueryDoctor.SqlCommenter.Dapper.Tests -p:TestTargetFramework=net${{ matrix.dotnet }} -p:DapperVersion=${{ matrix.dapper }}
+        working-directory: ./dotnet/sqlcommenter-dapper
