@@ -15,15 +15,15 @@
 # limitations under the License.
 
 import json
+from importlib.metadata import version
 
-import flask
 import pytest
 from google.cloud.sqlcommenter.flask import get_flask_info
 
 from .app import app
 
 # Following the example provided at
-# https://flask.palletsprojects.com/en/1.1.x/testing/#the-testing-skeleton
+# https://flask.palletsprojects.com/en/stable/testing/
 
 
 @pytest.fixture
@@ -36,8 +36,9 @@ def client():
 def test_get_flask_info_in_request_context(client):
     expected = {
         'controller': 'flask_info',
-        'framework': 'flask:%s' % flask.__version__,
+        'framework': 'flask:%s' % version('flask'),
         'route': '/flask-info',
+        'method': 'GET',
     }
     resp = client.get('/flask-info')
     assert json.loads(resp.data.decode('utf-8')) == expected
@@ -45,7 +46,8 @@ def test_get_flask_info_in_request_context(client):
 
 def test_get_flask_info_in_404_error_context(client):
     expected = {
-        'framework': 'flask:%s' % flask.__version__,
+        'framework': 'flask:%s' % version('flask'),
+        'method': 'GET',
     }
     resp = client.get('/doesnt-exist')
     assert json.loads(resp.data.decode('utf-8')) == expected

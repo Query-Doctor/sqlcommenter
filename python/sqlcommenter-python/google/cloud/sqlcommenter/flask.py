@@ -14,13 +14,16 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-from __future__ import absolute_import
+from importlib.metadata import version
 
 try:
     import flask
     from flask import request
 except ImportError:
     flask = None
+else:
+    # flask.__version__ is deprecated since Flask 3.0 and goes in 3.2.
+    _FRAMEWORK = 'flask:%s' % version('flask')
 
 
 def get_flask_info():
@@ -29,11 +32,11 @@ def get_flask_info():
     flask request-response cycle. Else, return an empty dict.
     """
     info = {}
-    # https://flask.palletsprojects.com/en/1.1.x/api/#flask.has_request_context
-    if flask and request:
-        info['framework'] = 'flask:%s' % flask.__version__
+    if flask and flask.has_request_context():
+        info['framework'] = _FRAMEWORK
         if request.endpoint:
             info['controller'] = request.endpoint
         if request.url_rule and request.url_rule.rule:
             info['route'] = request.url_rule.rule
+        info['method'] = request.method
     return info
