@@ -26,7 +26,7 @@ A request to `GET /customers/1`, handled by `ShopController.customer` mapped at
 `/customers/{id}`, whose repository call sits at line 19, reaches Postgres as:
 
 ```sql
-select c1_0.id,c1_0.name from sqlc_spring_customer c1_0 where c1_0.id=$1/*action='customer',controller='Shop',db_driver='hibernate',file='src%2Ftest%2Fjava%2Fcom%2Fquerydoctor%2Fsqlcommenter%2Fspring%2Fapp%2FShopController.java%3A19',framework='spring',func_name='ShopController.customer',method='GET',route='%2Fcustomers%2F%7Bid%7D'*/
+select c1_0.id,c1_0.name from sqlc_spring_customer c1_0 where c1_0.id=$1/*action='customer',controller='Shop',db_driver='hibernate',file='src%2Fmain%2Fjava%2Fcom%2Facme%2Fshop%2FShopController.java%3A19',framework='spring',func_name='ShopController.customer',method='GET',route='%2Fcustomers%2F%7Bid%7D'*/
 ```
 
 ## What it records

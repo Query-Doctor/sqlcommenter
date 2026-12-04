@@ -45,7 +45,7 @@ class CallerFinderTest {
   }
 
   private static Optional<Caller> find(Frame... frames) {
-    return CallerFinder.find(Stream.of(frames), frame -> "");
+    return CallerFinder.find(Stream.of(frames), frame -> SourcePaths.key(frame.getClassName(), frame.getFileName()));
   }
 
   @Test
@@ -91,15 +91,10 @@ class CallerFinderTest {
   }
 
   @Test
-  void prefixesTheSourceSetWhenTheClassComesFromABuildDirectory() {
-    assertEquals("src/main/java/", CallerFinder.sourceRoot("file:/w/app/target/classes/", "A.java"));
-    assertEquals("src/test/java/", CallerFinder.sourceRoot("file:/w/app/target/test-classes/", "ATest.java"));
-    assertEquals("src/main/java/", CallerFinder.sourceRoot("file:/w/app/build/classes/java/main/", "A.java"));
-    assertEquals("src/test/kotlin/", CallerFinder.sourceRoot("file:/w/app/build/classes/kotlin/test/", "ATest.kt"));
-    assertEquals("src/integrationTest/java/", CallerFinder.sourceRoot("file:/w/app/build/classes/java/integrationTest/", "A.java"));
-    assertEquals("", CallerFinder.sourceRoot("file:/srv/app/app.jar", "A.java"));
-    assertEquals("", CallerFinder.sourceRoot("jar:nested:/srv/app.jar/!BOOT-INF/classes/!/", "A.java"));
-    assertEquals("", CallerFinder.sourceRoot(null, "A.java"));
+  void sendsTheMethodWithoutAFileWhenThePathIsUnknown() {
+    assertEquals(
+        Optional.of(new Caller(null, "Service.run")),
+        CallerFinder.find(Stream.of(new Frame("com.acme.Service", "run", "Service.java", 7)), frame -> null));
   }
 
   @Test

@@ -41,7 +41,8 @@ import org.springframework.web.context.request.RequestContextHolder;
  */
 @EnabledIfEnvironmentVariable(named = "SQLCOMMENTER_PG", matches = ".+")
 class PostgresEndToEndTest {
-  static final String FILE = "src/test/java/com/querydoctor/sqlcommenter/hibernate/PostgresEndToEndTest.java";
+  static final String FILE =
+      SourcePathsTest.moduleFile("src/test/java/com/querydoctor/sqlcommenter/hibernate/PostgresEndToEndTest.java");
 
   @Entity(name = "Customer")
   @Table(name = "sqlc_customer")
