@@ -18,6 +18,7 @@ const hook = require('./hooks');
 const {traceCaller} = require('./caller');
 
 const defaultFields = {
+    'method': true,
     'route': true,
     'tracestate': false,
     'traceparent': false,
@@ -89,6 +90,7 @@ exports.wrapSequelize = (sequelize, include={}, options={}) => {
             // req.route is set only once the router matches; middleware before it has none.
             if (context && context.req && context.req.route) {
                 comments.route = context.req.route.path;
+                comments.method = context.req.method;
             }
         }
 

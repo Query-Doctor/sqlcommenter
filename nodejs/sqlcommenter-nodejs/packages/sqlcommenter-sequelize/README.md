@@ -4,7 +4,7 @@ Appends a comment to every SQL statement Sequelize sends, naming the line of app
 it. Tested with Sequelize 6 on Postgres 17.
 
 ```sql
-SELECT "id", "total" FROM "orders" AS "Order" WHERE "Order"."total" > 0 /*file='%2Fsrv%2Fapp%2Flib%2Forders.js%3A8%3A31',func_name='listOrders',route='%2Forders%2F%3Aid'*/;
+SELECT "id", "total" FROM "orders" AS "Order" WHERE "Order"."total" > 0 /*file='%2Fsrv%2Fapp%2Flib%2Forders.js%3A8%3A31',func_name='listOrders',method='GET',route='%2Forders%2F%3Aid'*/;
 ```
 
 | Key | Sent by default | Value |
@@ -12,6 +12,7 @@ SELECT "id", "total" FROM "orders" AS "Order" WHERE "Order"."total" > 0 /*file='
 | `file` | yes | `path:line:column` of the first stack frame outside `node_modules`, Node itself and this package |
 | `func_name` | yes, when the function has a name | The function, as V8 prints it: `listOrders`, `OrderService.list` |
 | `route` | yes, in a request handled by the middleware | The Express route pattern, such as `/orders/:id` |
+| `method` | yes, with `route` | The request's HTTP method, such as `GET` |
 | `db_driver` | no | `sequelize:<version>` |
 | `client_timezone` | no | The `timezone` option Sequelize was created with |
 | `traceparent`, `tracestate` | no | The active OpenTelemetry trace context |
@@ -32,7 +33,7 @@ const sequelize = new Sequelize(process.env.DATABASE_URL);
 wrapSequelize(sequelize);
 ```
 
-With Express, use the middleware instead, which also adds `route`:
+With Express, use the middleware instead, which also adds `route` and `method`:
 
 ```javascript
 const { wrapSequelizeAsMiddleware } = require('@query-doctor/sqlcommenter-sequelize');
@@ -44,7 +45,7 @@ Both take an `include` map as their second argument. When it is given, only the 
 `true` are sent, except `file` and `func_name`, which are sent unless it sets them to `false`:
 
 ```javascript
-wrapSequelize(sequelize, { db_driver: true, route: true, func_name: false });
+wrapSequelize(sequelize, { db_driver: true, method: true, route: true, func_name: false });
 ```
 
 A statement that already ends in a `/* */` comment is sent unchanged. The comment goes before a

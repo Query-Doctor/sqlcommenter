@@ -20,6 +20,7 @@ exports.fields = {
     DB_DRIVER: "db_driver",
     FILE: "file",
     FUNC_NAME: "func_name",
+    METHOD: "method",
     ROUTE: "route",
     TRACE_STATE: "tracestate",
     TRACE_PARENT: "traceparent"
