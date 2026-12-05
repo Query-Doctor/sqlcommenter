@@ -62,9 +62,9 @@ app.add_middleware(SQLCommenterMiddleware)
 ## What it does not tag
 
 The hook is `Database.execute_sql`, which every model query, `Model.raw` and direct
-`execute_sql` call goes through. Peewee sends `BEGIN`, `COMMIT` and `ROLLBACK` on the cursor
-directly, and the asyncio database's `iterate()` streams through its connection, so those
-statements carry no comment.
+`execute_sql` call goes through, plus the connection's `execute_iter` that the asyncio
+database's `iterate()` streams through. Peewee sends `BEGIN`, `COMMIT` and `ROLLBACK` on the
+cursor directly, so those statements carry no comment.
 
 ## Drivers
 

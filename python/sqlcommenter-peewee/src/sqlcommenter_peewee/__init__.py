@@ -42,6 +42,8 @@ def instrument(database):
         _wrap(database, "execute_sql", formats_percent=bool)
         # Called directly by app code; execute_sql's own call arrives already tagged.
         _wrap(database, "aexecute_sql", formats_percent=bool)
+        # iterate() streams through its connection's execute_iter, past both of those.
+        _wrap_connections(database)
     else:
         # Peewee sends `params or ()`, and psycopg2 and psycopg 3 both format against ().
         _wrap(database, "execute_sql", formats_percent=lambda params: True)
@@ -56,6 +58,20 @@ def _wrap(database, name, formats_percent):
         return original(_tag(sql, formats_percent(params)), params, *args, **kwargs)
 
     setattr(database, name, tagged)
+
+
+def _wrap_connections(database):
+    original = database.aconnect
+
+    async def aconnect(*args, **kwargs):
+        conn = await original(*args, **kwargs)
+        if not getattr(conn, _MARK, False):
+            # Like _execute, execute_iter rewrites %% to % only when there are parameters.
+            _wrap(conn, "execute_iter", formats_percent=bool)
+            setattr(conn, _MARK, True)
+        return conn
+
+    database.aconnect = aconnect
 
 
 def _tag(sql, double_percent):
