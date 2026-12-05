@@ -139,15 +139,16 @@ Integrations in this repository, checked against sections 1 and 2 on the draft d
 | Integration | `file` path | Column | `func_name` | Conforms |
 | --- | --- | --- | --- | --- |
 | Python: SQLAlchemy, Peewee | absolute | Python 3.11+ | yes | yes |
+| Python: Django, Flask, FastAPI, psycopg2, psycopg 3 | absolute | Python 3.11+ | yes | yes; `route` and `method` from Django's middleware, and from the Flask or FastAPI request on the psycopg2 and psycopg cursors |
 | Java: Hibernate, MyBatis | absolute from a build directory; from a jar, relative to the repository root when the jar was built with `sqlcommenter-source-index`, else not sent | none | yes | yes, unless that index was built without `.git` for a module below the repository root |
+| Java: Spring MVC interceptor | none: sends no SQL, only request keys | | | yes; `route` and `method` on Hibernate and MyBatis statements sent during a controller method |
 | .NET: Dapper | absolute | yes | yes | yes; `route` and `method` from ASP.NET Core once the app registers `IHttpContextAccessor` |
 | .NET: EF Core | absolute | yes | yes | yes; `route` and `method` from ASP.NET Core once the app registers `IHttpContextAccessor` |
 | PHP: Eloquent, Doctrine | absolute | none | yes | yes; `route` and `method` from Laravel's matched route, and from Symfony's main request when the Doctrine middleware is autowired |
 | Ruby: Rails (Active Record) | absolute | none | yes | yes |
 | Go: database/sql, GORM, pgx; `route` and `method` from net/http, chi, gin, Echo v4, gorilla/mux | relative to the main module root, else absolute | none | yes | yes |
 | Rust: sqlx, tokio-postgres, diesel, sea-orm; `route` and `method` from the axum and actix-web middleware | relative to the cargo workspace root | yes | yes | yes |
-| Node: Drizzle, TypeORM, MikroORM, Knex, Sequelize | absolute | yes | yes | yes |
-| Inherited from Google: Django, psycopg2, Spring, Laravel (`sqlcommenter-php`) | not sent | | | no: no `file` |
+| Node: Drizzle, TypeORM, MikroORM, Knex, Sequelize | absolute | yes | yes | yes; `route` and `method` from the Fastify plugin or `withRequestContext` (Drizzle, TypeORM, MikroORM), and from the Express middleware (Knex, Sequelize) |
 
 The Go and Rust paths are relative to the module or workspace root, which is the repository root
 only when the two coincide.
