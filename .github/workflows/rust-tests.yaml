@@ -1,0 +1,76 @@
+name: Rust Tests
+
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - rust/**
+      - .github/workflows/rust-tests.yaml
+  pull_request:
+    paths:
+      # One filter for every crate: they depend on each other by path.
+      - rust/**
+      - .github/workflows/rust-tests.yaml
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        # Each crate is its own cargo workspace; sea-orm's also holds the `shop` test app.
+        crate:
+          - sqlcommenter-core
+          - sqlcommenter-axum
+          - sqlcommenter-actix-web
+          - sqlcommenter-test-support
+          - sqlcommenter-sqlx
+          - sqlcommenter-tokio-postgres
+          - sqlcommenter-diesel
+          - sqlcommenter-sea-orm
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: pw
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      # The end-to-end tests are #[ignore]d so a local `cargo test` skips them; the test step
+      # runs them with --include-ignored, where a missing or unreachable database fails them.
+      SQLCOMMENTER_TEST_DATABASE_URL: postgres://postgres:pw@localhost:5432/postgres
+      # sqlx's query! test checks its SQL against this database at compile time.
+      DATABASE_URL: postgres://postgres:pw@localhost:5432/postgres
+      CARGO_TERM_COLOR: always
+    defaults:
+      run:
+        working-directory: rust/${{ matrix.crate }}
+    steps:
+      - uses: actions/checkout@v4
+      # Pinned: func_name comes from std::any::type_name, whose output can change between
+      # compiler versions, and new clippy lints would fail -D warnings.
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.98.0
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust/${{ matrix.crate }}
+      # diesel links libpq.
+      - if: matrix.crate == 'sqlcommenter-diesel'
+        run: sudo apt-get update && sudo apt-get install -y libpq-dev
+      # Service containers take no command line, so pg_stat_statements is loaded with ALTER SYSTEM and a restart.
+      - run: |
+          docker exec ${{ job.services.postgres.id }} psql -U postgres -c "ALTER SYSTEM SET shared_preload_libraries = 'pg_stat_statements'"
+          docker restart ${{ job.services.postgres.id }}
+          until docker exec ${{ job.services.postgres.id }} pg_isready -U postgres; do sleep 1; done
+          docker exec ${{ job.services.postgres.id }} psql -U postgres -c "CREATE EXTENSION pg_stat_statements"
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+      - run: cargo test --workspace --all-features -- --include-ignored
