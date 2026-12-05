@@ -44,8 +44,10 @@
     "@electric-sql/pglite": "^0.5.17",
     "@opentelemetry/core": "^2.8.0",
     "@types/node": "^26.6.11",
+    "@types/pg": "^8.23.1",
     "fastify": "^5.12.8",
     "hono": "^4.13.23",
+    "pg": "^8.23.1",
     "postgres": "^3.4.10",
     "tsx": "^4.23.15",
     "typescript": "^5.9.3"
