@@ -1,0 +1,52 @@
+"""A statement sent with no app code on its stack carries no `file`, never a library path.
+
+Needs SQLCOMMENTER_PG as in test_postgres.py.
+"""
+import asyncio
+import functools
+import threading
+import uuid
+
+import pytest
+import sqlalchemy as sa
+from sqlalchemy.ext.asyncio import create_async_engine
+
+from sqlcommenter_sqlalchemy import instrument
+
+from .test_postgres import PG, fresh_pg_stat_statements, stored_tags  # noqa: F401
+
+pytestmark = pytest.mark.skipif(not PG, reason="SQLCOMMENTER_PG is not set")
+
+
+def run_on_a_thread(target):
+    thread = threading.Thread(target=target)
+    thread.start()
+    thread.join()
+
+
+def test_a_thread_running_only_library_code_sends_no_file():
+    engine = instrument(sa.create_engine(f"postgresql+psycopg2://{PG}"))
+    marker = f"m_{uuid.uuid4().hex}"
+    with engine.connect() as conn:
+        run_on_a_thread(functools.partial(conn.exec_driver_sql, f"SELECT 1 AS {marker}"))
+    assert stored_tags(marker) == {"db_driver": "sqlalchemy"}
+
+
+@pytest.mark.xfail(
+    strict=True,
+    raises=AssertionError,
+    reason="Limit: a task keeps no frame of the code that created it, so the first app frame "
+    "below the event loop, here the asyncio.run line, is sent instead",
+)
+def test_a_task_running_only_library_code_sends_no_file():
+    marker = f"m_{uuid.uuid4().hex}"
+
+    async def main():
+        engine = instrument(create_async_engine(f"postgresql+asyncpg://{PG}"))
+        async with engine.connect() as conn:
+            # Stands in for a library that schedules its own query, such as a background refresh.
+            await asyncio.ensure_future(conn.execute(sa.text(f"SELECT 1 AS {marker}")))
+        await engine.dispose()
+
+    asyncio.run(main())
+    assert stored_tags(marker) == {"db_driver": "sqlalchemy"}
