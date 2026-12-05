@@ -7,6 +7,8 @@ namespace Shop;
 /// <summary>Application code, outside the test project, that queries through Dapper.</summary>
 public static class OrderQueries
 {
+    public static string SourceFile => ThisFile();
+
     /// <returns>The customers' names, and the line that queried them.</returns>
     public static async Task<(IReadOnlyList<string> Names, int Line)> CustomerNamesAsync(DbConnection connection)
     {
@@ -16,4 +18,6 @@ public static class OrderQueries
     }
 
     private static int Line([CallerLineNumber] int line = 0) => line;
+
+    private static string ThisFile([CallerFilePath] string file = "") => file;
 }
