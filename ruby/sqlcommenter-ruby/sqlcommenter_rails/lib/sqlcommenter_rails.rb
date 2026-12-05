@@ -47,15 +47,15 @@ module SqlcommenterRails
     # make the tags unreadable or wrong.
     def check_config!(config)
       if config.query_log_tags_format != :sqlcommenter
-        raise ConfigurationError, "sqlcommenter_rails needs config.active_record.query_log_tags_format = :sqlcommenter " \
+        raise ConfigurationError, "query-doctor-sqlcommenter-rails needs config.active_record.query_log_tags_format = :sqlcommenter " \
                                   "(it is #{config.query_log_tags_format.inspect}); Query Doctor cannot read the legacy format"
       end
       if config.query_log_tags_prepend_comment
-        raise ConfigurationError, "sqlcommenter_rails needs config.active_record.query_log_tags_prepend_comment off; " \
+        raise ConfigurationError, "query-doctor-sqlcommenter-rails needs config.active_record.query_log_tags_prepend_comment off; " \
                                   "Query Doctor reads only a comment at the end of the statement"
       end
       if config.cache_query_log_tags
-        raise ConfigurationError, "sqlcommenter_rails needs config.active_record.cache_query_log_tags off; " \
+        raise ConfigurationError, "query-doctor-sqlcommenter-rails needs config.active_record.cache_query_log_tags off; " \
                                   "a cached comment would give every statement the first one's file"
       end
       nil
