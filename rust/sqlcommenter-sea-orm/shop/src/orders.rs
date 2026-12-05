@@ -80,3 +80,10 @@ impl OrderRepo {
             .map_err(|e| DbErr::Custom(e.to_string()))
     }
 }
+
+/// Already ends with a comment, so `tag!` must send it unchanged.
+pub async fn answer_with_own_comment(db: &DatabaseConnection) -> Result<i32, DbErr> {
+    let stmt = Statement::from_string(DbBackend::Postgres, "select 42 as answer /*app='acme'*/");
+    let row = tag!(db).query_one_raw(stmt).await?.expect("one row");
+    row.try_get("", "answer")
+}
