@@ -11,6 +11,7 @@ futures-util = { version = "0.3", default-features = false }
 tokio = { version = "1", features = ["rt"] }
 
 [dev-dependencies]
+sqlcommenter-test-support = { path = "../../sqlcommenter-test-support" }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 # Real axum and actix-web handlers for the request-key tests.
 sqlcommenter-axum = { path = "../../sqlcommenter-axum" }
