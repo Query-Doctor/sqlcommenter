@@ -12,8 +12,8 @@ import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.Map;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 import org.springframework.boot.builder.SpringApplicationBuilder;
@@ -22,7 +22,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /** mybatis-spring-boot-starter registers an Interceptor bean on its own. */
-@EnabledIfEnvironmentVariable(named = "SQLCOMMENTER_PG", matches = ".+")
 class SpringBootEndToEndTest {
   @Configuration
   @EnableAutoConfiguration
@@ -31,6 +30,11 @@ class SpringBootEndToEndTest {
     SqlCommenterInterceptor sqlCommenterInterceptor() {
       return new SqlCommenterInterceptor();
     }
+  }
+
+  @BeforeAll
+  static void requirePostgres() {
+    PostgresEndToEndTest.requirePostgres();
   }
 
   @Test
