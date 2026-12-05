@@ -14,6 +14,9 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import asyncio
+import threading
+
 from django.http import HttpResponse
 
 from .models import Author, Book
@@ -38,6 +41,45 @@ def book_titles(request):
 async def book_count(request):
     count = await Book.objects.acount()
     return HttpResponse(str(count))
+
+
+class Meeting:
+    """Holds each request until `size` requests are in their views, so they overlap for real."""
+
+    def __init__(self, size):
+        self.barrier = threading.Barrier(size, timeout=10)
+        self.size = size
+        self.arrived = 0
+        self.everyone = None
+
+    def wait(self):
+        self.barrier.wait()
+
+    async def await_all(self):
+        # asyncio.Barrier is 3.11 and later.
+        if self.everyone is None:
+            self.everyone = asyncio.Event()
+        self.arrived += 1
+        if self.arrived == self.size:
+            self.everyone.set()
+        await asyncio.wait_for(self.everyone.wait(), 10)
+
+
+meeting = None
+
+
+def count_ursulas():
+    return Author.objects.filter(name='Ursula').count()
+
+
+def meet_then_count(request):
+    meeting.wait()
+    return HttpResponse(str(count_ursulas()))
+
+
+async def ameet_then_count(request):
+    await meeting.await_all()
+    return HttpResponse(str(await Author.objects.filter(name='Ursula').acount()))
 
 
 def home_prepared(request):
