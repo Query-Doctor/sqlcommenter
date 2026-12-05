@@ -12,6 +12,7 @@ namespace QueryDoctor.SqlCommenter.Dapper;
 internal sealed class SqlCommenterCommand(DbCommand inner, string comment) : DbCommand
 {
     private string _commandText = inner.CommandText;
+    private DbTransaction? _transaction;
 
     [AllowNull]
     public override string CommandText
@@ -48,10 +49,15 @@ internal sealed class SqlCommenterCommand(DbCommand inner, string comment) : DbC
         set => inner.Connection = value is SqlCommenterConnection wrapper ? wrapper.Inner : value;
     }
 
+    /// <summary>Set to a <see cref="SqlCommenterTransaction"/>, the inner command gets the transaction it wraps.</summary>
     protected override DbTransaction? DbTransaction
     {
-        get => inner.Transaction;
-        set => inner.Transaction = value;
+        get => _transaction ?? inner.Transaction;
+        set
+        {
+            _transaction = value;
+            inner.Transaction = value is SqlCommenterTransaction wrapper ? wrapper.Inner : value;
+        }
     }
 
     public override int CommandTimeout
