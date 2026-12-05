@@ -3,6 +3,8 @@ package com.querydoctor.sqlcommenter.spring;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import com.querydoctor.sqlcommenter.spring.app.CustomerRepository;
 import com.querydoctor.sqlcommenter.spring.app.ShopApp;
@@ -30,7 +32,6 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
 
@@ -40,14 +41,24 @@ import org.springframework.context.ConfigurableApplicationContext;
  * line that issued the query.
  *
  * <p>Needs a Postgres with pg_stat_statements loaded, named in SQLCOMMENTER_PG as {@code
- * user:password@host:port/db}; without it these tests are skipped.
+ * user:password@host:port/db}; without it these tests are skipped, unless SQLCOMMENTER_REQUIRE_PG
+ * is set, as CI sets it, and then they fail.
  */
-@EnabledIfEnvironmentVariable(named = "SQLCOMMENTER_PG", matches = ".+")
 class SpringBootEndToEndTest {
   static final String CONTROLLER = "src/test/java/com/querydoctor/sqlcommenter/spring/app/ShopController.java";
 
   static ConfigurableApplicationContext app;
   static String baseUrl;
+
+  /** Skips this class without a database, or fails it when CI requires one. */
+  static void requirePostgres() {
+    String pg = System.getenv("SQLCOMMENTER_PG");
+    if (pg != null && !pg.isEmpty()) return;
+    if (System.getenv("SQLCOMMENTER_REQUIRE_PG") != null) {
+      fail("SQLCOMMENTER_REQUIRE_PG is set but SQLCOMMENTER_PG names no database");
+    }
+    assumeTrue(false, "SQLCOMMENTER_PG is not set");
+  }
 
   static String jdbcUrl() {
     Matcher m = Pattern.compile("(.+):(.+)@(.+)").matcher(System.getenv("SQLCOMMENTER_PG"));
@@ -57,6 +68,7 @@ class SpringBootEndToEndTest {
 
   @BeforeAll
   static void start() throws SQLException {
+    requirePostgres();
     app =
         new SpringApplicationBuilder(ShopApp.class)
             .properties(
