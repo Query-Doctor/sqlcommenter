@@ -1,7 +1,8 @@
 """End to end: the comment reaches Postgres and Query Doctor reads the call site from it.
 
 Needs a Postgres with pg_stat_statements loaded. Set SQLCOMMENTER_PG to
-`user:password@host:port/db`; without it these tests are skipped.
+`user:password@host:port/db`; without it these tests are skipped, unless
+SQLCOMMENTER_REQUIRE_PG is set (see conftest.py).
 """
 import asyncio
 import os
