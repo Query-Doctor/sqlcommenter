@@ -3,7 +3,7 @@
 require_relative "lib/sqlcommenter_rails/version"
 
 Gem::Specification.new do |spec|
-  spec.name = "sqlcommenter_rails"
+  spec.name = "query-doctor-sqlcommenter-rails"
   spec.version = SqlcommenterRails::VERSION
   spec.authors = ["Query Doctor"]
   spec.summary = "Tags every SQL statement Active Record sends with the file and line that issued it"

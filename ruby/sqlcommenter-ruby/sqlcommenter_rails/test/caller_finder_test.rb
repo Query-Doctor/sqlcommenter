@@ -5,7 +5,7 @@ require_relative "test_helper"
 class CallerFinderTest < Minitest::Test
   ROOT = "/srv/app"
   GEMS = "/usr/local/bundle/gems"
-  OWN = "/usr/local/bundle/gems/sqlcommenter_rails-1.0.0/lib/"
+  OWN = "/usr/local/bundle/gems/query-doctor-sqlcommenter-rails-1.0.0/lib/"
 
   def finder
     SqlcommenterRails::CallerFinder.new(root: ROOT, library_dirs: [GEMS, "/usr/local/lib/ruby/4.0.0", OWN])

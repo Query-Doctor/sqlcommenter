@@ -1,12 +1,17 @@
-# sqlcommenter_rails
+# query-doctor-sqlcommenter-rails
 
 Adds a [SQLCommenter](https://google.github.io/sqlcommenter/) comment to every statement Active
 Record sends, naming the file, line and method in your code that issued it, and the route,
 method, controller and action of the request it was sent in.
 
+```shell
+bundle add query-doctor-sqlcommenter-rails
+```
+
+or, in the Gemfile:
+
 ```ruby
-# Gemfile
-gem "sqlcommenter_rails", git: "https://github.com/Query-Doctor/sqlcommenter.git", glob: "ruby/sqlcommenter-ruby/sqlcommenter_rails/*.gemspec"
+gem "query-doctor-sqlcommenter-rails"
 ```
 
 Nothing else to call: the gem's railtie adds a transformer to `ActiveRecord.query_transformers`.
