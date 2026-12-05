@@ -79,9 +79,11 @@ public sealed class PostgresEndToEndTests : IDisposable
             Password = userInfo.Length > 1 ? Uri.UnescapeDataString(userInfo[1]) : null,
         }.ConnectionString;
         Execute(connectionString, """
-            DROP TABLE IF EXISTS sqlc_ef_customer;
+            DROP TABLE IF EXISTS sqlc_ef_customer, sqlc_ef_order;
             CREATE TABLE sqlc_ef_customer (id serial PRIMARY KEY, name text NOT NULL);
             INSERT INTO sqlc_ef_customer (name) VALUES ('a'), ('b');
+            CREATE TABLE sqlc_ef_order (id serial PRIMARY KEY, customer_id int NOT NULL, total int NOT NULL);
+            INSERT INTO sqlc_ef_order (customer_id, total) VALUES (1, 10), (1, 20), (2, 30);
             """);
         return connectionString;
     }
