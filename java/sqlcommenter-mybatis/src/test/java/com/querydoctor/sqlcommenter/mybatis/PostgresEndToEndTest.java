@@ -3,6 +3,8 @@ package com.querydoctor.sqlcommenter.mybatis;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -28,21 +30,30 @@ import org.apache.ibatis.session.SqlSessionFactoryBuilder;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.web.context.request.RequestContextHolder;
 
 /**
  * End to end: the comment reaches Postgres and Query Doctor reads the call site from it.
  *
  * <p>Needs a Postgres with pg_stat_statements loaded, named in SQLCOMMENTER_PG as
- * {@code user:password@host:port/db}; without it these tests are skipped.
+ * {@code user:password@host:port/db}; without it these tests are skipped, unless
+ * SQLCOMMENTER_REQUIRE_PG is set, as CI sets it, and then they fail.
  */
-@EnabledIfEnvironmentVariable(named = "SQLCOMMENTER_PG", matches = ".+")
 class PostgresEndToEndTest {
   static final String FILE =
       SourcePathsTest.moduleFile("src/test/java/com/querydoctor/sqlcommenter/mybatis/PostgresEndToEndTest.java");
 
   static SqlSessionFactory factory;
+
+  /** Skips the calling test class without a database, or fails it when CI requires one. */
+  static void requirePostgres() {
+    String pg = System.getenv("SQLCOMMENTER_PG");
+    if (pg != null && !pg.isEmpty()) return;
+    if (System.getenv("SQLCOMMENTER_REQUIRE_PG") != null) {
+      fail("SQLCOMMENTER_REQUIRE_PG is set but SQLCOMMENTER_PG names no database");
+    }
+    assumeTrue(false, "SQLCOMMENTER_PG is not set");
+  }
 
   static String jdbcUrl() {
     Matcher m = Pattern.compile("(.+):(.+)@(.+)").matcher(System.getenv("SQLCOMMENTER_PG"));
@@ -67,6 +78,7 @@ class PostgresEndToEndTest {
 
   @BeforeAll
   static void start() throws SQLException, IOException {
+    requirePostgres();
     createTables();
     Properties properties = new Properties();
     properties.setProperty("url", jdbcUrl());

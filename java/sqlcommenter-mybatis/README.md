@@ -115,4 +115,5 @@ mvn test -Pmybatis35  # MyBatis 3.5
 ```
 
 The end-to-end tests need a Postgres with `pg_stat_statements` loaded, named in
-`SQLCOMMENTER_PG` as `user:password@host:port/db`; without it they are skipped.
+`SQLCOMMENTER_PG` as `user:password@host:port/db`; without it they are skipped, unless
+`SQLCOMMENTER_REQUIRE_PG` is set, as CI sets it, and then they fail.
