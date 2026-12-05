@@ -2,6 +2,7 @@ package callsite
 
 import (
 	"runtime"
+	"runtime/debug"
 	"testing"
 )
 
@@ -219,5 +220,42 @@ func TestGeneratedFiles(t *testing.T) {
 	}
 	if New(Config{Driver: "database/sql"}).SkipFrame(runtime.Frame{Function: "github.com/acme/shop/db.(*Queries).CreateUsers", File: "/x/db/batch.go"}) {
 		t.Error("batch.go skipped without being configured")
+	}
+}
+
+// A downloaded module is a library, whatever its path: its frames are passed
+// over like the ORMs', so its statements name the application line that
+// called it, or no file at all. A module the application builds from its own
+// directory, through a local replace or a go.work workspace, is application
+// code.
+func TestDownloadedModulesAreSkipped(t *testing.T) {
+	bi := &debug.BuildInfo{
+		Main: debug.Module{Path: "github.com/acme/shop", Version: "(devel)"},
+		Deps: []*debug.Module{
+			{Path: "github.com/acme/sessions", Version: "v1.4.0"},
+			{Path: "github.com/acme/sessions/pgstore", Version: "v0.0.0-20261119174900-ed2e92329119"},
+			{Path: "github.com/acme/models", Version: "v0.0.0", Replace: &debug.Module{Path: "../models", Version: "(devel)"}},
+			{Path: "github.com/acme/forked", Version: "v1.0.0", Replace: &debug.Module{Path: "github.com/me/forked", Version: "v1.0.1"}},
+			{Path: "github.com/acme/workspace", Version: "(devel)"},
+			{Path: "github.com/acme/sessions/pgstore/local", Version: "(devel)"},
+		},
+	}
+	r := New(Config{Driver: "database/sql"})
+	r.mainPath, r.modules = bi.Main.Path, buildModules(bi)
+	for fn, skip := range map[string]bool{
+		"github.com/acme/sessions.(*Store).Commit":          true,
+		"github.com/acme/sessions/memstore.(*Store).Commit": true,
+		"github.com/acme/sessions/pgstore.(*Store).cleanup": true,
+		"github.com/acme/forked.Run":                        true,
+		"github.com/acme/models.Load":                       false,
+		"github.com/acme/workspace/jobs.Run":                false,
+		"github.com/acme/sessions/pgstore/local.Run":        false,
+		"github.com/acme/shop/handlers.Get":                 false,
+		"github.com/acme/shop_test.TestX":                   false,
+		"github.com/acme/sessionsx.Run":                     false,
+	} {
+		if got := r.SkipFrame(runtime.Frame{Function: fn, File: "/x/x.go"}); got != skip {
+			t.Errorf("SkipFrame(%s) = %v, want %v", fn, got, skip)
+		}
 	}
 }

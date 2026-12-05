@@ -57,6 +57,20 @@ func (r *sentRecorder) TracePrepareStart(ctx context.Context, _ *pgx.Conn, d pgx
 }
 func (r *sentRecorder) TracePrepareEnd(context.Context, *pgx.Conn, pgx.TracePrepareEndData) {}
 
+// peek returns the statements sent since the last take whose text contains
+// substr.
+func (r *sentRecorder) peek(substr string) []sent {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var out []sent
+	for _, s := range r.queries {
+		if strings.Contains(s.sql, substr) {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
 // take returns the statements sent since the last take whose text contains
 // substr, and clears the record.
 func (r *sentRecorder) take(substr string) []sent {

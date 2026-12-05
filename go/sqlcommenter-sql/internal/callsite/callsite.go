@@ -71,6 +71,9 @@ type Resolver struct {
 	driverOnly     string
 	usesEnt        bool // entModule is in the build
 	noCache        bool // benchmark only
+	// modules maps the path of each module in the build to whether its
+	// code was downloaded (see downloaded).
+	modules map[string]bool
 	// sites caches, per program counter, either "every frame at this PC is
 	// skipped" or the comment for the first application frame at this PC. A
 	// PC is a code address, so the cache is bounded by the size of the binary.
@@ -98,11 +101,8 @@ func New(c Config) *Resolver {
 	}
 	if bi, ok := debug.ReadBuildInfo(); ok {
 		r.mainPath = bi.Main.Path
-		for _, d := range bi.Deps {
-			if d.Path == entModule {
-				r.usesEnt = true
-			}
-		}
+		r.modules = buildModules(bi)
+		_, r.usesEnt = r.modules[entModule]
 	}
 	if wd, err := os.Getwd(); err == nil {
 		r.cwd = filepath.ToSlash(wd)
@@ -242,7 +242,8 @@ func (r *Resolver) render(f runtime.Frame) string {
 }
 
 // SkipFrame reports whether f is not application code: the runtime, the
-// standard library, a skipped package or generated query code.
+// standard library, a downloaded module, a skipped package or generated
+// query code.
 func (r *Resolver) SkipFrame(f runtime.Frame) bool {
 	if f.Function == "" {
 		return true
@@ -254,7 +255,7 @@ func (r *Resolver) SkipFrame(f runtime.Frame) bool {
 		return true
 	}
 	pkg := packagePath(f.Function)
-	if r.skipExact[pkg] || r.entGenerated(pkg) {
+	if r.skipExact[pkg] || r.entGenerated(pkg) || r.downloadedPackage(pkg) {
 		return true
 	}
 	for _, p := range r.skipPrefixes {
@@ -263,6 +264,47 @@ func (r *Resolver) SkipFrame(f runtime.Frame) bool {
 		}
 	}
 	return r.standardLibrary(pkg)
+}
+
+// buildModules maps the path of every module in bi to whether its code was
+// downloaded. The main module was not.
+func buildModules(bi *debug.BuildInfo) map[string]bool {
+	m := make(map[string]bool, len(bi.Deps)+1)
+	for _, d := range bi.Deps {
+		m[d.Path] = downloaded(d)
+	}
+	if bi.Main.Path != "" {
+		m[bi.Main.Path] = false
+	}
+	return m
+}
+
+// downloaded reports whether a dependency's code came from a download (the
+// module cache, or a vendor directory filled from it): a library, whose
+// files are not the application's. A dependency replaced by a local
+// directory, or a module of the go.work workspace, is the application's own
+// code; the build reports its version as "(devel)".
+func downloaded(d *debug.Module) bool {
+	if d.Replace != nil {
+		d = d.Replace
+	}
+	return d.Version != "" && d.Version != "(devel)"
+}
+
+// downloadedPackage reports whether pkg belongs to a downloaded module: the
+// module with the longest path that is pkg or a parent of it, since a module
+// can sit inside another's path.
+func (r *Resolver) downloadedPackage(pkg string) bool {
+	for p := pkg; ; {
+		if lib, ok := r.modules[p]; ok {
+			return lib
+		}
+		i := strings.LastIndexByte(p, '/')
+		if i < 0 {
+			return false
+		}
+		p = p[:i]
+	}
 }
 
 // generatedFile reports whether f is a method on Queries in one of the
