@@ -4,6 +4,7 @@ import static com.querydoctor.sqlcommenter.hibernate.EndToEnd.callSite;
 import static com.querydoctor.sqlcommenter.hibernate.EndToEnd.line;
 import static com.querydoctor.sqlcommenter.hibernate.EndToEnd.readTags;
 import static com.querydoctor.sqlcommenter.hibernate.EndToEnd.recorded;
+import static com.querydoctor.sqlcommenter.hibernate.EndToEnd.storedOnce;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.querydoctor.sqlcommenter.hibernate.EndToEnd.Customer;
@@ -112,7 +113,9 @@ class PostgresEndToEndTest {
 
     String text = recorded("sqlc_customer");
     System.out.println("lazy load stored as: " + text);
-    assertEquals(FILE + ":" + line, callSite(readTags(text)));
+    Map<String, String> tags = readTags(text);
+    assertEquals(FILE + ":" + line, callSite(tags));
+    assertEquals("PostgresEndToEndTest.aLazyLoadTagsTheLineThatTouchedTheAssociation", tags.get("func_name"));
   }
 
   @Test
@@ -171,5 +174,28 @@ class PostgresEndToEndTest {
     em.close();
 
     assertEquals(Map.of("db_driver", "hibernate"), readTags(recorded("sqlc_customer")));
+  }
+
+  @Test
+  void aStatementEndingInASemicolonKeepsItsTagsInPostgres() throws SQLException {
+    EntityManager em = factory.createEntityManager();
+    int line = line() + 1;
+    em.createNativeQuery("select id from sqlc_customer where name = 'a';").getResultList();
+    em.close();
+
+    String text = storedOnce("select id from sqlc_customer %");
+    Map<String, String> tags = readTags(text);
+    assertEquals(FILE + ":" + line, callSite(tags), text);
+    assertEquals("PostgresEndToEndTest.aStatementEndingInASemicolonKeepsItsTagsInPostgres", tags.get("func_name"));
+  }
+
+  @Test
+  void aStatementAlreadyEndingInACommentReachesPostgresUnchanged() throws SQLException {
+    EntityManager em = factory.createEntityManager();
+    em.createNativeQuery("select name from sqlc_customer where id = 1 /*app='x'*/").getResultList();
+    em.close();
+
+    String text = storedOnce("select name from sqlc_customer %");
+    assertEquals("select name from sqlc_customer where id = $1 /*app='x'*/", text);
   }
 }
