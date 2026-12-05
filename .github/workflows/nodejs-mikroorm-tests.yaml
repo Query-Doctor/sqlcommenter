@@ -6,13 +6,31 @@ on:
       - master
     paths:
       - nodejs/sqlcommenter-nodejs/packages/sqlcommenter-mikroorm/**
+      - .github/workflows/nodejs-mikroorm-tests.yaml
   pull_request:
     paths:
       - nodejs/sqlcommenter-nodejs/packages/sqlcommenter-mikroorm/**
+      - .github/workflows/nodejs-mikroorm-tests.yaml
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: pw
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      SQLCOMMENTER_PG: postgres:pw@localhost:5432/postgres
+      # Without a database the end-to-end tests fail instead of skipping.
+      SQLCOMMENTER_REQUIRE_PG: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -20,6 +38,12 @@ jobs:
           node-version: "24"
           cache: npm
           cache-dependency-path: nodejs/sqlcommenter-nodejs/packages/sqlcommenter-mikroorm/package-lock.json
+      # Service containers take no command line, so pg_stat_statements is loaded with ALTER SYSTEM and a restart.
+      - run: |
+          docker exec ${{ job.services.postgres.id }} psql -U postgres -c "ALTER SYSTEM SET shared_preload_libraries = 'pg_stat_statements'"
+          docker restart ${{ job.services.postgres.id }}
+          until docker exec ${{ job.services.postgres.id }} pg_isready -U postgres; do sleep 1; done
+          docker exec ${{ job.services.postgres.id }} psql -U postgres -c "CREATE EXTENSION pg_stat_statements"
       - run: npm install
         working-directory: ./nodejs/sqlcommenter-nodejs/packages/sqlcommenter-mikroorm
       - run: npm run build
