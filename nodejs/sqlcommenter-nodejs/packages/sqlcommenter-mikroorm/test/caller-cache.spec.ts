@@ -1,8 +1,10 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert";
+import { fileURLToPath } from "node:url";
 import { MikroORM, EntitySchema } from "@mikro-orm/core";
 import { BetterSqliteDriver } from "@mikro-orm/better-sqlite";
 import { patchMikroORM, traceCaller, _resetCallerCache } from "../src/index.js";
+import { callSite, readTags, site } from "./pg.js";
 
 beforeEach(() => _resetCallerCache());
 
@@ -204,16 +206,13 @@ test("repeated queries from one site emit byte-identical comments and format onc
     }),
   );
   await orm.getSchemaGenerator().createSchema();
+  // What the driver sent, from knex's `query` event. It fires after onQuery returns,
+  // so the listener is never on the stack the caller is read from.
   const captured: string[] = [];
-  const onQuery = orm.config.get("onQuery");
-  orm.config.set("onQuery", (sql: string, params: readonly unknown[]) => {
-    const result = onQuery(sql, params);
-    captured.push(result);
-    return result;
-  });
+  orm.em.getKnex().on("query", (data: { sql: string }) => captured.push(data.sql));
   try {
     async function listItems() {
-      const items = await orm.em.fork().find("Item", {});
+      const items = await orm.em.fork().find("Item", {}); // site: listItems
       return items;
     }
     const { formats } = await countFormatsAsync(async () => {
@@ -229,8 +228,9 @@ test("repeated queries from one site emit byte-identical comments and format onc
     assert.strictEqual(formats, 1);
     assert.strictEqual(tagged[1], tagged[0]);
     assert.strictEqual(tagged[2], tagged[0]);
-    // The selected caller is the onQuery wrapper above: test files count as callers.
-    assert.match(tagged[0], /file='[^']+'/);
+    const tags = readTags(tagged[0]);
+    assert.deepStrictEqual(callSite(tags.file), site(fileURLToPath(import.meta.url), "listItems", "await"));
+    assert.strictEqual(tags.func_name, "listItems");
   } finally {
     await orm.close();
   }
