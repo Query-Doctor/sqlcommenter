@@ -54,6 +54,12 @@ def fail_a_savepoint():
             pass
 
 
+def rename_on_commit():
+    with transaction.atomic():
+        Author.objects.create(name="Ursula")
+        transaction.on_commit(lambda: Author.objects.filter(name="Ursula").update(name="Ursula K."))
+
+
 class TransactionTests(TransactionTestCase):
     def setUp(self):
         pg.reset()
@@ -109,4 +115,12 @@ class TransactionTests(TransactionTestCase):
         pg.assert_site(
             pg.tags_of("ROLLBACK TO SAVEPOINT %"), HERE, inner_with, at="transaction.atomic()",
             func_name="fail_a_savepoint",
+        )
+
+    def test_a_write_on_commit_names_the_callback_line_after_its_holder(self):
+        rename_on_commit()
+        assert Author.objects.get().name == "Ursula K."
+        pg.assert_site(
+            pg.tags_of('UPDATE "django_author"%'), HERE, pg.line_of(rename_on_commit, "transaction.on_commit"),
+            at="Author.objects", func_name="rename_on_commit", func_name_before_3_11=None,
         )

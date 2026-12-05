@@ -296,8 +296,10 @@ def test_a_request_names_the_view_line_and_framework_queries_name_none(project, 
         tags = pg.read_tags(pg.recorded(f'%FROM "{table}"%'))
         assert pg.call_site(tags["file"]) == (views, n_plus_one_line)
         assert (tags["controller"], tags["route"], tags["method"]) == ("books", "/books/", "GET")
-        if sys.version_info >= (3, 12):
-            assert tags["func_name"] == "books"
+        # Before 3.12 the author load runs in the comprehension's own frame, which
+        # is named after the view from 3.11 and has no name to give before.
+        named = sys.version_info >= (3, 11) or table == "catalog_book"
+        assert tags.get("func_name") == ("books" if named else None)
 
     # SessionMiddleware saves the session after the view returns: Django's query, no app line.
     session_insert = pg.read_tags(pg.recorded('INSERT INTO "django_session"%'))

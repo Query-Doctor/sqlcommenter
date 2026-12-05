@@ -13,7 +13,8 @@ from typing import Iterable, Iterator, NamedTuple, Optional
 class Caller(NamedTuple):
     # `path:line:column`, or `path:line` where Python has no column (before 3.11).
     file: str
-    # The enclosing function's qualified name; None at module level or in a lambda.
+    # The enclosing function's qualified name, a lambda's or comprehension's holder;
+    # None at module level, and in a lambda or comprehension before 3.11.
     func_name: Optional[str]
 
 
@@ -155,11 +156,15 @@ def _column(frame: FrameType) -> Optional[int]:
 
 def _func_name(frame: FrameType) -> Optional[str]:
     code = frame.f_code
-    name = getattr(code, "co_qualname", code.co_name)
-    # `<module>`, `<lambda>`, `<listcomp>`: no name a reader could search for.
-    if name.rsplit(".", 1)[-1].startswith("<"):
-        return None
-    return name
+    # `place_order.<locals>.<lambda>`. Before 3.11 there is only `<lambda>`.
+    parts = getattr(code, "co_qualname", code.co_name).split(".")
+    # A lambda, comprehension or generator expression is named after the
+    # function that holds it (SPEC.md 2.2); `<module>` has no name to give.
+    while parts and parts[-1].startswith("<"):
+        parts.pop()
+        if parts and parts[-1] == "<locals>":
+            parts.pop()
+    return ".".join(parts) or None
 
 
 def caller_from_frames(frames: Iterable[FrameType]) -> Optional[Caller]:

@@ -74,9 +74,10 @@ class PostgresTests(TestCase):
             assert tags["controller"] == "book-titles"
             assert tags["route"] == "/books/"
             assert tags["method"] == "GET"
-            # Before 3.12 the author load runs in the comprehension's own <listcomp> frame.
-            if sys.version_info >= (3, 12):
-                assert tags["func_name"] == "book_titles"
+            # Before 3.12 the author load runs in the comprehension's own frame, which
+            # is named after the view from 3.11 and has no name to give before.
+            named = sys.version_info >= (3, 11) or table == "django_book"
+            assert tags.get("func_name") == ("book_titles" if named else None)
 
     def test_raw_sql_through_the_orm_keeps_a_single_percent(self):
         marker = f"m_{uuid.uuid4().hex}"
