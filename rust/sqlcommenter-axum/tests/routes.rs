@@ -107,3 +107,49 @@ async fn spawned_work_has_no_route_unless_carried() {
 async fn outside_a_request_there_is_no_scope() {
     assert_eq!(comment().await, COMMENT);
 }
+
+/// Two requests on different routes in flight at once: each handler waits until the other has
+/// started, then reads its comment.
+fn concurrent_app() -> Router {
+    use std::sync::Arc;
+    use tokio::sync::Barrier;
+
+    async fn wait_then_comment(
+        axum::extract::State(both): axum::extract::State<Arc<Barrier>>,
+    ) -> String {
+        both.wait().await;
+        comment().await
+    }
+    Router::new()
+        .route("/users/{id}", get(wait_then_comment))
+        .route("/orders/{id}", post(wait_then_comment))
+        .layer(SqlCommenterLayer)
+        .with_state(Arc::new(Barrier::new(2)))
+}
+
+const USERS: &str = "/*func_name='f',method='GET',route='%2Fusers%2F%7Bid%7D'*/";
+const ORDERS: &str = "/*func_name='f',method='POST',route='%2Forders%2F%7Bid%7D'*/";
+
+#[tokio::test]
+async fn concurrent_requests_on_one_task_keep_their_own_route() {
+    let app = concurrent_app();
+    let (users, orders) = tokio::join!(
+        send(app.clone(), Method::GET, "/users/1"),
+        send(app, Method::POST, "/orders/2"),
+    );
+    assert_eq!((users.as_str(), orders.as_str()), (USERS, ORDERS));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn concurrent_requests_on_two_threads_keep_their_own_route() {
+    let app = concurrent_app();
+    let users = tokio::spawn(send(app.clone(), Method::GET, "/users/1"));
+    let orders = tokio::spawn(send(app, Method::POST, "/orders/2"));
+    assert_eq!(
+        (
+            users.await.unwrap().as_str(),
+            orders.await.unwrap().as_str()
+        ),
+        (USERS, ORDERS)
+    );
+}
