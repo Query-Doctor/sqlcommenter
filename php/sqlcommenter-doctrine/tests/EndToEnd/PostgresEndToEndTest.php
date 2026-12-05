@@ -483,11 +483,14 @@ final class PostgresEndToEndTest extends TestCase
 
     public function testATrailingSemicolonStaysLast(): void
     {
+        $line = __LINE__ + 1;
         self::$connection->executeQuery('SELECT 1 AS m_semicolon;');
 
         $text = self::recorded('m_semicolon');
         $this->assertStringContainsString('m_semicolon/*', $text);
-        $this->assertArrayHasKey('file', self::readTags($text));
+        $tags = self::readTags($text);
+        $this->assertSame([__FILE__, $line], self::callSite($tags['file']));
+        $this->assertSame('PostgresEndToEndTest.testATrailingSemicolonStaysLast', $tags['func_name']);
     }
 
     public function testAStatementThatAlreadyEndsInACommentIsSentUnchanged(): void
@@ -495,6 +498,22 @@ final class PostgresEndToEndTest extends TestCase
         self::$connection->executeQuery("SELECT 1 AS m_own_comment /*mine='1'*/");
 
         $this->assertSame(['mine' => '1'], self::readTags(self::recorded('m_own_comment')));
+    }
+
+    public function testAStatementTheFrameworkSendsOnItsOwnNamesNoFile(): void
+    {
+        // Under PHPUnit a test method is always on the stack, so the framework's own statements
+        // are sent from a separate process whose only file outside vendor/ is its entry script.
+        exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__DIR__ . '/Fixtures/public/index.php') . ' 2>&1', $output, $status);
+        $this->assertSame(0, $status, implode("\n", $output));
+
+        $sent = self::$connection->fetchFirstColumn(
+            "SELECT query FROM pg_stat_statements WHERE query LIKE '%db_driver=''doctrine''%' AND query NOT LIKE '%pg_stat_statements%'",
+        );
+        $this->assertNotEmpty($sent);
+        foreach ($sent as $text) {
+            $this->assertSame(['db_driver' => 'doctrine'], self::readTags($text), $text);
+        }
     }
 
     public function testAQuoteInTheCommentDoesNotUpsetPdoPlaceholders(): void
