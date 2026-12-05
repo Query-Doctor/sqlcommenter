@@ -161,9 +161,7 @@ exports.wrapSequelizeAsMiddleware = (sequelize, include=null, options) => {
     exports.wrapSequelize(sequelize, include, options);
 
     return (req, res, next) => {
-        data = { req: req };
-        hook.createContext(data);
         sequelize.__middleware__ = true;
-        next();
+        hook.runInContext({ req: req }, req, res, next);
     }
 }
