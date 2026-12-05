@@ -26,7 +26,7 @@ async fn load_user(pool: &sqlx::PgPool, id: i64) -> sqlx::Result<String> {
 - `file`: `file!():line!():column!()` of the `tag!` call, e.g. `src/users.rs:6:20`. The path is the one rustc was given: relative to the cargo workspace root.
 - `func_name`: the enclosing function, with async bodies and closures folded into it and the call site's module path removed: `load_user`, `UserRepo::find`, `<UserRepo as Repo>::get`, `outer::inner`. Paths from other modules stay whole.
 
-The comment is built once per call site and cached.
+The comment is built once per call site and cached. A statement prepared through `tag!` and run through another `tag!` carries the comment of the one that runs it.
 
 ## Route and method
 
