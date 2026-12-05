@@ -1,27 +1,20 @@
 //! Runs app functions from two files against a real Postgres with pg_stat_statements, then
 //! reads back the statement texts Postgres recorded.
 //!
+//! No lazy-loading test: sqlx is a driver with no relations, so every statement is one the app
+//! wrote with `tag!`.
+//!
 //! Needs a database where `pg_stat_statements` is installed:
-//! `SQLCOMMENTER_TEST_DATABASE_URL=postgres://postgres@127.0.0.1:49792/pilot_rust \
-//!  cargo test --test integration -- --ignored`
+//! `SQLCOMMENTER_TEST_DATABASE_URL=postgres://postgres:pw@127.0.0.1:5432/postgres \
+//!  cargo test --test integration -- --include-ignored`
 
 mod orders;
 mod users;
 
 use std::collections::BTreeMap;
 
+use sqlcommenter_test_support::{assert_tags, database_url, tags};
 use sqlx::{Connection, PgConnection, PgPool};
-
-fn database_url() -> String {
-    std::env::var("SQLCOMMENTER_TEST_DATABASE_URL")
-        .expect("set SQLCOMMENTER_TEST_DATABASE_URL to a database with pg_stat_statements")
-}
-
-fn tag_value<'a>(sql: &'a str, key: &str) -> Option<&'a str> {
-    let start = sql.find(&format!("{key}='"))? + key.len() + 2;
-    let len = sql[start..].find('\'')?;
-    Some(&sql[start..start + len])
-}
 
 #[tokio::test]
 #[ignore = "needs Postgres with pg_stat_statements; set SQLCOMMENTER_TEST_DATABASE_URL"]
@@ -63,53 +56,56 @@ async fn postgres_records_each_statement_with_its_caller() -> sqlx::Result<()> {
     .fetch_all(&mut reader)
     .await?;
 
-    let by_func: BTreeMap<&str, &str> = recorded
+    // Each statement decoded as Query Doctor reads it: function, then the exact call site.
+    // `find_order_owner` prepares at line 27 and runs the statement at line 33; the text
+    // Postgres holds is the one written at prepare time.
+    let sites: BTreeMap<String, String> = recorded
         .iter()
         .map(|sql| {
-            (
-                tag_value(sql, "func_name").expect("func_name"),
-                sql.as_str(),
-            )
+            let tags = tags(sql);
+            assert_eq!(tags["db_driver"], "sqlx", "{sql}");
+            assert_eq!(sql.matches("/*").count(), 1, "exactly one comment: {sql}");
+            (tags["func_name"].clone(), tags["file"].clone())
         })
         .collect();
     assert_eq!(
-        by_func.keys().copied().collect::<Vec<_>>(),
-        [
-            "OrderRepo%3A%3Atotal_for",
-            "count_users_in_background",
-            "find_order_owner",
-            "list_orders",
-            "load_user",
-            "rename_user",
-        ],
+        sites,
+        BTreeMap::from(
+            [
+                ("OrderRepo::total_for", "tests/integration/orders.rs:19:24"),
+                (
+                    "count_users_in_background",
+                    "tests/integration/users.rs:28:24"
+                ),
+                ("find_order_owner", "tests/integration/orders.rs:27:21"),
+                ("list_orders", "tests/integration/orders.rs:9:20"),
+                ("load_user", "tests/integration/users.rs:9:20"),
+                ("rename_user", "tests/integration/users.rs:18:18"),
+            ]
+            .map(|(f, s)| (f.to_owned(), s.to_owned()))
+        ),
         "recorded: {recorded:#?}"
     );
-    for (func, sql) in &by_func {
-        let file = tag_value(sql, "file").expect("file");
-        let expected = if func.contains("user") {
-            "users.rs"
-        } else {
-            "orders.rs"
-        };
-        assert!(
-            file.starts_with(&format!("tests%2Fintegration%2F{expected}%3A")),
-            "{func}: {sql}"
-        );
-        assert_eq!(sql.matches("/*").count(), 1, "exactly one comment: {sql}");
-        assert!(sql.contains("db_driver='sqlx'"), "{sql}");
-    }
+    assert_eq!(recorded.len(), sites.len(), "{recorded:#?}");
+
+    // Sent as `…/*…*/;` from a spawned task: the comment went before the `;`, which
+    // Postgres drops.
+    assert!(
+        recorded.contains(
+            &"select count(*) from users where name is not null/*db_driver='sqlx',file='tests%2Fintegration%2Fusers.rs%3A28%3A24',func_name='count_users_in_background'*/"
+                .to_owned()
+        ),
+        "{recorded:#?}"
+    );
 
     let untouched: Vec<String> = sqlx::query_scalar(
         "select query from pg_stat_statements s join pg_database d on d.oid = s.dbid
-         where d.datname = current_database() and query like '%answer%'",
+         where d.datname = current_database() and query like '%answer%'
+           and query not like '%pg_stat_statements%'",
     )
     .fetch_all(&mut reader)
     .await?;
-    assert!(
-        untouched.iter().any(|q| q.ends_with("/*app='acme'*/"))
-            && untouched.iter().all(|q| !q.contains("func_name")),
-        "{untouched:#?}"
-    );
+    assert_eq!(untouched, ["select $1 as answer /*app='acme'*/"]);
     Ok(())
 }
 
@@ -123,13 +119,17 @@ async fn a_statement_prepared_through_tag_carries_the_comment() -> sqlx::Result<
         .prepare("select 1 as one;".into_sql_str())
         .await?;
     let sql = statement.sql().as_str();
-    assert!(
-        sql.starts_with("select 1 as one/*db_driver='sqlx',file='tests%2Fintegration%2Fmain.rs%3A"),
-        "{sql}"
-    );
-    assert!(
-        sql.ends_with("func_name='a_statement_prepared_through_tag_carries_the_comment'*/;"),
-        "{sql}"
+    assert!(sql.starts_with("select 1 as one/*"), "{sql}");
+    assert_tags(
+        sql,
+        &[
+            ("db_driver", "sqlx"),
+            ("file", "tests/integration/main.rs:118:21"),
+            (
+                "func_name",
+                "a_statement_prepared_through_tag_carries_the_comment",
+            ),
+        ],
     );
     Ok(())
 }

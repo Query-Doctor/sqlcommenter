@@ -1,9 +1,10 @@
 //! `sqlx::query!` checks its SQL at compile time; `tag!` must send that exact text plus the
 //! comment. Build and run with:
-//! `DATABASE_URL=postgres://postgres@127.0.0.1:49792/pilot_rust \
+//! `DATABASE_URL=postgres://postgres:pw@127.0.0.1:5432/postgres \
 //!  cargo test --features query-macro-test --test query_macro`
 
 use sqlcommenter_sqlx::tag;
+use sqlcommenter_test_support::assert_tags;
 use sqlx::{Connection, PgConnection};
 
 async fn answer_from_macro(conn: &mut PgConnection) -> sqlx::Result<Option<i32>> {
@@ -35,8 +36,17 @@ async fn query_macro_text_reaches_postgres_unchanged_plus_the_comment() -> sqlx:
     let [sql] = recorded.as_slice() else {
         panic!("expected one statement, got {recorded:#?}");
     };
-    let prefix = "select $1::int4 as answer_from_macro/*db_driver='sqlx',file='tests%2Fquery_macro.rs%3A11%3A20',";
-    assert!(sql.starts_with(prefix), "{sql}");
-    assert!(sql.ends_with(",func_name='answer_from_macro'*/"), "{sql}");
+    assert!(
+        sql.starts_with("select $1::int4 as answer_from_macro/*"),
+        "{sql}"
+    );
+    assert_tags(
+        sql,
+        &[
+            ("db_driver", "sqlx"),
+            ("file", "tests/query_macro.rs:12:20"),
+            ("func_name", "answer_from_macro"),
+        ],
+    );
     Ok(())
 }
