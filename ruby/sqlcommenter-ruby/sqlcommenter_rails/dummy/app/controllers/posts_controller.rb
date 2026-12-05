@@ -12,4 +12,10 @@ class PostsController < ApplicationController
   def update
     render plain: Report.title_of(params[:id])
   end
+
+  def titles
+    titles = Report.titles_later(params[:author_id])
+    Rendezvous.wait
+    render plain: titles.map(&:title).sort.join(",")
+  end
 end

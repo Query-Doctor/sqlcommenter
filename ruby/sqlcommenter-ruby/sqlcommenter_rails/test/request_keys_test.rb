@@ -86,6 +86,30 @@ class RequestKeysTest < ActionDispatch::IntegrationTest
     Rendezvous.hook = nil
   end
 
+  # Active Record runs the query on a thread of its own pool, where no request is open.
+  def test_a_query_loaded_asynchronously_sends_the_request_s_route
+    by_author = '"posts"\."author_id" = \$1'
+    Rendezvous.hook = lambda do
+      deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 5
+      until DriverSpy.so_far.any? { |statement| statement.sql.match?(by_author) }
+        raise "the query never ran" if Process.clock_gettime(Process::CLOCK_MONOTONIC) > deadline
+
+        sleep 0.01
+      end
+    end
+    sent = DriverSpy.record { get "/authors/1/titles" }
+    assert_equal "x,z", response.body
+    statement = sent.find { |each| each.sql.match?(by_author) }
+    refute_equal Thread.current, statement.thread, "Active Record ran the query on its own pool"
+    tags = read_tags(statement.sql)
+    assert_equal({ "action" => "titles", "controller" => "posts", "method" => "GET", "route" => "/authors/:author_id/titles(.:format)" },
+                 tags.slice("action", "controller", "method", "route"))
+    assert_equal [REPORT, line_of(REPORT, "load_async")], call_site(tags["file"])
+    assert_equal expected_func_name("Report.titles_later"), tags["func_name"]
+  ensure
+    Rendezvous.hook = nil
+  end
+
   def test_each_route_prepares_its_statement_once_and_reuses_it
     assert connection.prepared_statements, "request keys must not turn prepared statements off"
     connection.clear_cache!

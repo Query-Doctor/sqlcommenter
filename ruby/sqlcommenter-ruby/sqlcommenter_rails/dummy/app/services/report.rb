@@ -61,4 +61,13 @@ class Report
   def self.count_on_a_thread
     Thread.new { Post.where(author_id: 2).count }.value
   end
+
+  # Active Record runs the query on a thread of its own pool.
+  def self.titles_later(author_id)
+    Post.where(author_id: author_id).select(:title).load_async
+  end
+
+  def self.count_later(author_id)
+    Post.where(author_id: author_id).async_count
+  end
 end

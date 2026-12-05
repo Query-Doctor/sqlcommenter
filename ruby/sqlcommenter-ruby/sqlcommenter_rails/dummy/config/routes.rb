@@ -5,4 +5,5 @@ Rails.application.routes.draw do
   patch "/posts/:id", to: "posts#update"
   # A second route to the same action, so one call site is reached from two routes.
   get "/authors/:author_id/posts/:id", to: "posts#show"
+  get "/authors/:author_id/titles", to: "posts#titles"
 end
