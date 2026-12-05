@@ -46,15 +46,14 @@ describe("Comments for Knex", () => {
 
     describe("Cases", () => {
 
-        it("should add comment to generated sql", (done) => {
+        it("should add comment to generated sql", () => {
 
             const want = "SELECT CURRENT_TIMESTAMP /*db_driver='knex%3Afake%3A0.0.1'*/";
             const obj = { sql: 'SELECT CURRENT_TIMESTAMP' };
 
-            fakeKnex.Client.prototype.query(null, obj).then(({ sql }) => {
+            return fakeKnex.Client.prototype.query(null, obj).then(({ sql }) => {
                 expect(sql).equals(want);
             });
-            done();
         });
 
         it("should NOT affix comments to statements ending in a comment", async () => {
@@ -64,33 +63,31 @@ describe("Comments for Knex", () => {
             expect(await fakeKnex.Client.prototype.query(null, query)).to.equal(query);
         });
 
-        it("should add expected database/driver properties", (done) => {
+        it("should add expected database/driver properties", () => {
             const want = [
                 "db_driver",
             ];
-            fakeKnex.Client.prototype.query(null, 'SELECT * from foo').then(({ sql }) => {
+            return fakeKnex.Client.prototype.query(null, 'SELECT * from foo').then(({ sql }) => {
                 want.forEach((key) => {
                     expect(sql.indexOf(key)).to.be.gt(-1);
                 });
             });
-            done();
         });
 
-        it("should deterministically sort keys alphabetically", (done) => {
+        it("should deterministically sort keys alphabetically", () => {
             const want = "SELECT * from foo /*db_driver='knex%3Afake%3A0.0.1'*/";
-            fakeKnex.Client.prototype.query(null, { sql: 'SELECT * from foo' }).then(({ sql }) => {
+            return fakeKnex.Client.prototype.query(null, { sql: 'SELECT * from foo' }).then(({ sql }) => {
                 expect(sql).equals(want);
             });
-            done();
         });
 
-        it("chaining and repeated calls should NOT indefinitely chain SQL", (done) => {
+        it("chaining and repeated calls should NOT indefinitely chain SQL", () => {
 
             const want = "SELECT * from foo /*db_driver='knex%3Afake%3A0.0.1'*/";
 
             const obj = { sql: 'SELECT * from foo' };
 
-            fakeKnex.Client.prototype.query(null, obj)
+            return fakeKnex.Client.prototype.query(null, obj)
                 .then((a) => fakeKnex.Client.prototype.query(null, a))
                 .then((b) => fakeKnex.Client.prototype.query(null, b))
                 .then((c) => fakeKnex.Client.prototype.query(null, c))
@@ -98,7 +95,6 @@ describe("Comments for Knex", () => {
                     expect(d.sql).equals(want);
                 });
 
-            done();
         });
     });
 });

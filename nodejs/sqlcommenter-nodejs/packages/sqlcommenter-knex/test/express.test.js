@@ -56,18 +56,17 @@ describe("Comments for Knex - Express Middleware", function() {
     })
 
     describe("Cases", function() {
-        it("should add comment to generated sql", function(done) {
-            chai.request(app)
+        it("should add comment to generated sql", function() {
+            return chai.request(app)
                 .get('/test-comment')
-                .end(function (err, res) {
+                .then(function (res) {
                     const sql = res.body.query;
                     const expected = "SELECT * from people /*db_driver='knex%3Afake%3A0.0.1',route='%2Ftest-comment'*/";
                     expect(sql).to.equals(expected);
                 });
-                done();
         });
         
-        it("should add expected database/driver and http request properties", function(done) {
+        it("should add expected database/driver and http request properties", function() {
             const expected = [
 
                 // db/driver properties
@@ -77,15 +76,14 @@ describe("Comments for Knex - Express Middleware", function() {
                 "route",
             ];
 
-            chai.request(app)
+            return chai.request(app)
                 .get('/test-comment')
-                .end(function (err, res) {
+                .then(function (res) {
                     const query = res.body.query;
                     expected.forEach(function(prop) {
                         expect(query.indexOf(prop)).to.be.greaterThan(-1);
                     });
                 });
-                done();
         })
     });
 });
