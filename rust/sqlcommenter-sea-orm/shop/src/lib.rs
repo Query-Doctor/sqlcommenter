@@ -4,4 +4,5 @@
 pub mod checkout;
 pub mod entities;
 pub mod orders;
+pub mod reports;
 pub mod users;
