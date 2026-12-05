@@ -26,7 +26,7 @@ import java.util.concurrent.Future;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.web.context.request.RequestContextHolder;
 
 /**
@@ -34,7 +34,7 @@ import org.springframework.web.context.request.RequestContextHolder;
  * cache or a request. What the driver is given is read from {@link RecordingConnections}, since
  * pg_stat_statements keeps one text per statement.
  */
-@EnabledIfEnvironmentVariable(named = "SQLCOMMENTER_PG", matches = ".+")
+@ExtendWith(NeedsPostgres.class)
 class StatementReuseEndToEndTest {
   static final String FILE = EndToEnd.testFile(StatementReuseEndToEndTest.class);
 

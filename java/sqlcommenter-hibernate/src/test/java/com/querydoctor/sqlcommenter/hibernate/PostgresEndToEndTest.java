@@ -22,7 +22,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.data.jpa.repository.support.JpaRepositoryFactory;
 import org.springframework.data.repository.Repository;
 import org.springframework.web.context.request.RequestContextHolder;
@@ -31,9 +31,9 @@ import org.springframework.web.context.request.RequestContextHolder;
  * End to end: the comment reaches Postgres and Query Doctor reads the call site from it.
  *
  * <p>Needs a Postgres with pg_stat_statements loaded, named in SQLCOMMENTER_PG as
- * {@code user:password@host:port/db}; without it these tests are skipped.
+ * {@code user:password@host:port/db}; see {@link NeedsPostgres} for what happens without it.
  */
-@EnabledIfEnvironmentVariable(named = "SQLCOMMENTER_PG", matches = ".+")
+@ExtendWith(NeedsPostgres.class)
 class PostgresEndToEndTest {
   static final String FILE = EndToEnd.testFile(PostgresEndToEndTest.class);
 

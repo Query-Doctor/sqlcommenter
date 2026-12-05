@@ -37,6 +37,8 @@ jobs:
           --health-retries 15
     env:
       SQLCOMMENTER_PG: postgres:pw@localhost:5432/postgres
+      # Fail, rather than skip, the end-to-end tests if the database is lost.
+      SQLCOMMENTER_REQUIRE_PG: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
