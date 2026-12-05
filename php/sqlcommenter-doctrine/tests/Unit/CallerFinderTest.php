@@ -99,30 +99,81 @@ final class CallerFinderTest extends TestCase
         );
     }
 
-    public function testAClosureHasNoFunctionName(): void
+    public function testAClosureOutsideAnyFunctionHasNoFunctionName(): void
     {
-        $frames = [
-            self::frame('/srv/app/src/Kernel.php', 9, 'fetchOne', 'Doctrine\DBAL\Connection'),
-            self::frame('/srv/app/vendor/symfony/console/Command/Command.php', 238, '{closure:App\Kernel::boot():8}'),
-        ];
+        // A closure written at the top of a worker script, before PHP 8.4 and since.
+        foreach (['{closure}', '{closure:/srv/app/bin/worker.php:8}'] as $closure) {
+            $frames = [
+                self::frame('/srv/app/bin/worker.php', 9, 'fetchOne', 'Doctrine\DBAL\Connection'),
+                self::frame('/srv/app/vendor/symfony/console/Command/Command.php', 238, $closure),
+            ];
 
-        $this->assertEquals(
-            new Caller('/srv/app/src/Kernel.php:9', null),
-            CallerFinder::fromFrames($frames, self::OWN),
-        );
+            $this->assertEquals(
+                new Caller('/srv/app/bin/worker.php:9', null),
+                CallerFinder::fromFrames($frames, self::OWN),
+                $closure,
+            );
+        }
     }
 
-    public function testANamespacedClosureBeforePhp84HasNoFunctionName(): void
+    public function testAClosureIsNamedAfterTheFunctionItsNameGivesSincePhp84(): void
     {
-        $frames = [
-            self::frame('/srv/app/src/Kernel.php', 9, 'fetchOne', 'Doctrine\DBAL\Connection'),
-            self::frame('/srv/app/vendor/symfony/console/Command/Command.php', 238, 'App\{closure}', 'App\Kernel'),
+        $cases = [
+            '{closure:App\Kernel::boot():8}' => 'Kernel.boot',
+            '{closure:{closure:App\Kernel::boot():8}:9}' => 'Kernel.boot',
+            '{closure:App\helper():8}' => 'App\helper',
+            '{closure:{closure:/srv/app/bin/worker.php:8}:9}' => null,
         ];
+        foreach ($cases as $closure => $expected) {
+            $frames = [
+                self::frame('/srv/app/src/Kernel.php', 10, 'fetchOne', 'Doctrine\DBAL\Connection'),
+                self::frame('/srv/app/vendor/doctrine/dbal/src/Connection.php', 950, $closure, 'App\Kernel'),
+            ];
 
-        $this->assertEquals(
-            new Caller('/srv/app/src/Kernel.php:9', null),
-            CallerFinder::fromFrames($frames, self::OWN),
-        );
+            $this->assertEquals(
+                new Caller('/srv/app/src/Kernel.php:10', $expected),
+                CallerFinder::fromFrames($frames, self::OWN),
+                $closure,
+            );
+        }
+    }
+
+    public function testAClosureCalledByItsHolderIsNamedAfterIt(): void
+    {
+        [$frames, $line] = (new ClosureHolder())->callsAnArrowFunction();
+
+        $this->assertEquals(new Caller(__FILE__ . ':' . $line, 'ClosureHolder.callsAnArrowFunction'), CallerFinder::fromFrames($frames, self::OWN));
+    }
+
+    public function testANestedClosureIsNamedAfterTheFunctionHoldingBoth(): void
+    {
+        [$frames, $line] = ClosureHolder::nestsClosures();
+
+        $this->assertEquals(new Caller(__FILE__ . ':' . $line, 'ClosureHolder.nestsClosures'), CallerFinder::fromFrames($frames, self::OWN));
+    }
+
+    public function testAClosureInATraitMethodIsNamedAfterTheClassUsingTheTrait(): void
+    {
+        [$frames, $line] = (new ClosureHolder())->callsFromATrait();
+
+        $this->assertEquals(new Caller(__FILE__ . ':' . $line, 'ClosureHolder.callsFromATrait'), CallerFinder::fromFrames($frames, self::OWN));
+    }
+
+    public function testAClosureCalledAfterItsHolderReturnedIsNamedAfterIt(): void
+    {
+        // A listener registered in a constructor runs long after the constructor returned.
+        $holder = new ClosureHolder();
+        $holder->registers();
+        [$frames, $line] = $holder->fire();
+
+        $this->assertEquals(new Caller(__FILE__ . ':' . $line, 'ClosureHolder.registers'), CallerFinder::fromFrames($frames, self::OWN));
+    }
+
+    public function testAClosureInAFunctionIsNamedAfterTheFunction(): void
+    {
+        [$frames, $line] = closure_holder();
+
+        $this->assertEquals(new Caller(__FILE__ . ':' . $line, __NAMESPACE__ . '\closure_holder'), CallerFinder::fromFrames($frames, self::OWN));
     }
 
     public function testAPlainFunctionIsNamedWithoutAClass(): void
@@ -330,4 +381,58 @@ final class CallerFinderTest extends TestCase
             CallerFinder::fromFrames($frames, self::OWN),
         );
     }
+}
+
+trait HoldsAClosure
+{
+    public function callsFromATrait(): array
+    {
+        return ClosureHolder::run(fn () => [ClosureHolder::frames(), __LINE__]);
+    }
+}
+
+/** Closures written in methods and a function, each returning the frames its body sees. */
+final class ClosureHolder
+{
+    use HoldsAClosure;
+
+    private ?\Closure $listener = null;
+
+    public static function frames(): array
+    {
+        return debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS);
+    }
+
+    /** Stands in for `wrapInTransaction()`: calls the closure it is given. */
+    public static function run(callable $callback): array
+    {
+        return $callback();
+    }
+
+    public function callsAnArrowFunction(): array
+    {
+        return self::run(fn () => [self::frames(), __LINE__]);
+    }
+
+    public static function nestsClosures(): array
+    {
+        return self::run(function () {
+            return self::run(fn () => [self::frames(), __LINE__]);
+        });
+    }
+
+    public function registers(): void
+    {
+        $this->listener = fn () => [self::frames(), __LINE__];
+    }
+
+    public function fire(): array
+    {
+        return ($this->listener)();
+    }
+}
+
+function closure_holder(): array
+{
+    return ClosureHolder::run(fn () => [ClosureHolder::frames(), __LINE__]);
 }

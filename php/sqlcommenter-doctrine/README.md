@@ -65,8 +65,11 @@ $entityManager = new EntityManager($connection, $ormConfig);
     lookup, gets no `file` tag.
 
   PHP has no column.
-- `func_name`: `ShortClassName.method`, or the function's name. Omitted at the top of a script
-  and inside closures.
+- `func_name`: `ShortClassName.method`, or the function's name. A closure, such as the callback
+  given to `wrapInTransaction()`, is named after the method or function it is written in.
+  Omitted at the top of a script and for a closure written there. Before PHP 8.4, a closure
+  called after its function returned is not named either when that function is a plain function,
+  or when the closure was bound to another class.
 - `route`: in a Symfony app, the path pattern of the route that matched the request, as
   `Route::getPath()` returns it: `/users/{id}`, never `/users/42`, with inline requirements and
   defaults such as `{id<\d+>}` left out.

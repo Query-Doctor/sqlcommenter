@@ -179,6 +179,98 @@ final class PostgresEndToEndTest extends TestCase
         }
     }
 
+    public function testAQueryInATransactionalCallbackNamesTheMethodHoldingTheCallback(): void
+    {
+        $line = null;
+        self::$connection->transactional(function (Connection $db) use (&$line): void {
+            $this->assertSame(1, $db->getTransactionNestingLevel());
+            $line = __LINE__ + 1;
+            $db->fetchOne('SELECT 1 AS m_tx_callback');
+        });
+
+        $tags = self::readTags(self::recorded('m_tx_callback'));
+        $this->assertSame([__FILE__, $line], self::callSite($tags['file']));
+        $this->assertSame('PostgresEndToEndTest.testAQueryInATransactionalCallbackNamesTheMethodHoldingTheCallback', $tags['func_name']);
+    }
+
+    public function testADqlQueryInWrapInTransactionNamesTheMethodHoldingTheCallback(): void
+    {
+        $line = null;
+        self::entityManager()->wrapInTransaction(function (EntityManager $em) use (&$line): void {
+            $this->assertSame(1, $em->getConnection()->getTransactionNestingLevel());
+            $line = __LINE__ + 1;
+            $em->createQuery('SELECT c.id FROM ' . Customer::class . ' c ORDER BY c.name DESC')->getResult();
+        });
+
+        $tags = self::readTags(self::recorded('ORDER BY s0_.name DESC'));
+        $this->assertSame([__FILE__, $line], self::callSite($tags['file']));
+        $this->assertSame('PostgresEndToEndTest.testADqlQueryInWrapInTransactionNamesTheMethodHoldingTheCallback', $tags['func_name']);
+    }
+
+    public function testAWriteFlushedByWrapInTransactionTagsTheLineThatCalledIt(): void
+    {
+        try {
+            // persist() only queues the entity. wrapInTransaction() flushes after the callback
+            // returns, so the INSERT is sent from inside it, and its line is the app's.
+            $line = __LINE__ + 1;
+            self::entityManager()->wrapInTransaction(fn (EntityManager $em) => $em->persist(new Customer(4, 'm_tx_flush')));
+
+            $tags = self::readTags(self::recorded('INSERT INTO sqlc_customer'));
+            $this->assertSame([__FILE__, $line], self::callSite($tags['file']));
+            $this->assertSame('PostgresEndToEndTest.testAWriteFlushedByWrapInTransactionTagsTheLineThatCalledIt', $tags['func_name']);
+        } finally {
+            self::$connection->delete('sqlc_customer', ['id' => 4]);
+        }
+    }
+
+    public function testAWriteFlushedBetweenBeginAndCommitTagsTheFlush(): void
+    {
+        $em = self::entityManager();
+        $em->beginTransaction();
+        try {
+            $em->persist(new Customer(3, 'm_tx_begin'));
+            $this->assertSame(1, $em->getConnection()->getTransactionNestingLevel());
+            $line = __LINE__ + 1;
+            $em->flush();
+            $em->commit();
+
+            $tags = self::readTags(self::recorded('INSERT INTO sqlc_customer'));
+            $this->assertSame([__FILE__, $line], self::callSite($tags['file']));
+            $this->assertSame('PostgresEndToEndTest.testAWriteFlushedBetweenBeginAndCommitTagsTheFlush', $tags['func_name']);
+        } finally {
+            self::$connection->delete('sqlc_customer', ['id' => 3]);
+        }
+    }
+
+    public function testAQueryInASavepointNamesTheMethodHoldingBothCallbacks(): void
+    {
+        if (!self::$connection->getNestTransactionsWithSavepoints()) {
+            // DBAL 3 nests without savepoints unless asked; DBAL 4 always uses them.
+            self::$connection->setNestTransactionsWithSavepoints(true);
+        }
+        $line = null;
+        $savepointLine = null;
+        self::$connection->transactional(function (Connection $db) use (&$line, &$savepointLine): void {
+            $savepointLine = __LINE__ + 1;
+            $db->transactional(function (Connection $db) use (&$line): void {
+                $this->assertSame(2, $db->getTransactionNestingLevel());
+                $line = __LINE__ + 1;
+                $db->fetchOne('SELECT 1 AS m_savepoint');
+            });
+        });
+
+        $tags = self::readTags(self::recorded('m_savepoint'));
+        $this->assertSame([__FILE__, $line], self::callSite($tags['file']));
+        $this->assertSame('PostgresEndToEndTest.testAQueryInASavepointNamesTheMethodHoldingBothCallbacks', $tags['func_name']);
+        // DBAL sends SAVEPOINT through the driver like any statement, so it names the line
+        // that opened the inner transaction.
+        $savepoints = self::$connection->fetchFirstColumn("SELECT query FROM pg_stat_statements WHERE query LIKE 'SAVEPOINT %'");
+        $this->assertCount(1, $savepoints);
+        $tags = self::readTags($savepoints[0]);
+        $this->assertSame([__FILE__, $savepointLine], self::callSite($tags['file']));
+        $this->assertSame('PostgresEndToEndTest.testAQueryInASavepointNamesTheMethodHoldingBothCallbacks', $tags['func_name']);
+    }
+
     #[DataProvider('lazyModeProvider')]
     public function testALazyLoadTagsTheLineThatTouchedTheAssociation(string $mode): void
     {
