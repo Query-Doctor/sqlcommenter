@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { alreadyHasTrailingComment, appendComment, serializeTags, type Tag } from "./sqlcommenter.js";
 import { als } from "./als.js";
 import { pushW3CTraceContext } from "./tracing.js";
@@ -8,6 +9,11 @@ const LIBRARY_NAME = "sqlcommenter-mikroorm";
 type ConfigLike = {
   get(key: "onQuery"): (sql: string, params: readonly unknown[]) => string;
   set(key: "onQuery", value: (sql: string, params: readonly unknown[]) => string): void;
+  getDriver?(): unknown;
+};
+
+type DriverLike = {
+  execute(...args: unknown[]): unknown;
 };
 
 type MikroORMLike = {
@@ -159,6 +165,25 @@ const WellKnownFields = {
   route: "route",
 } as const;
 
+// The app's call site, read where a statement enters the driver's `execute`. The driver hands
+// the statement on through `.catch()` and promises returned without `await`, which V8's async
+// stack does not follow, so by the time `onQuery` runs its stack no longer reaches the app.
+// `em.execute()` and the inserts a flush writes go this way.
+const callerAtExecute = new AsyncLocalStorage<CallerInfo | undefined>();
+
+function patchDriverExecute(driver: DriverLike) {
+  const execute = driver.execute;
+  driver.execute = function (this: DriverLike, ...args: unknown[]) {
+    let caller: CallerInfo | undefined;
+    try {
+      caller = traceCaller();
+    } catch {
+      // never let comment generation break query execution
+    }
+    return callerAtExecute.run(caller, () => execute.apply(this, args));
+  };
+}
+
 function buildOnQuery(
   existingOnQuery: (sql: string, params: readonly unknown[]) => string,
 ): (sql: string, params: readonly unknown[]) => string {
@@ -171,7 +196,7 @@ function buildOnQuery(
         return sql;
       }
 
-      const caller = traceCaller();
+      const caller = callerAtExecute.getStore() ?? traceCaller();
       const requestContext = als.getStore();
       const tags: Tag[] = [
         [WellKnownFields.dbDriver, "mikroorm"],
@@ -220,5 +245,9 @@ function buildOnQuery(
 export function patchMikroORM<T extends MikroORMLike>(orm: T): T {
   const existingOnQuery = orm.config.get("onQuery");
   orm.config.set("onQuery", buildOnQuery(existingOnQuery));
+  const driver = orm.config.getDriver?.() as Partial<DriverLike> | undefined;
+  if (typeof driver?.execute === "function") {
+    patchDriverExecute(driver as DriverLike);
+  }
   return orm;
 }

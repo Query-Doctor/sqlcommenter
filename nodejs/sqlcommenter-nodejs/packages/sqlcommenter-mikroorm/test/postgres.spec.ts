@@ -15,6 +15,7 @@ import { CustomerSchema, OrderSchema } from "./app/schema.js";
 // `Module.listOrders`.
 import {
   OrderService,
+  addOrder,
   backendPid,
   countOrdersRaw,
   customerOfOrder,
@@ -26,6 +27,7 @@ import {
   refund,
   restock,
   startReport,
+  sumTotals,
   totalAfterWait,
 } from "./app/orders.js";
 import { buildServer } from "./app/server.js";
@@ -104,6 +106,14 @@ describe("MikroORM on Postgres", { skip: !pg.url && "SQLCOMMENTER_PG is not set"
     assert.deepStrictEqual(pg.callSite(tags.file), pg.site(ORDERS, "placeOrder.find", "await"));
   });
 
+  test("1a: the insert flushed when the callback returns names the transactional line", async () => {
+    await placeOrder(orm.em.fork(), 1, 300);
+    // MikroORM buffers `tx.create` and writes it when the callback returns, so the
+    // line that sent the insert is the one that opened the transaction.
+    const tags = await storedTags('insert into "sqlc_mikro_orders"%');
+    assertSite(tags, ORDERS, "placeOrder.transactional", "await", "placeOrder");
+  });
+
   test(
     "1a: a query inside the transactional callback is named after the function holding the callback",
     { todo: "a stack frame shows the arrow's caller, not the function that lexically holds it, so the arrow has no name to send" },
@@ -120,6 +130,20 @@ describe("MikroORM on Postgres", { skip: !pg.url && "SQLCOMMENTER_PG is not set"
     assertSite(tags, ORDERS, "restock.find", "await", "restock");
   });
 
+  test("1b: the insert flushed at commit names the commit line", async () => {
+    await restock(orm.em.fork(), 2);
+    // `em.create` only queues the entity; `commit()` flushes it, so the insert names
+    // the commit line, not the create line.
+    const tags = await storedTags('insert into "sqlc_mikro_orders"%');
+    assertSite(tags, ORDERS, "restock.commit", "await", "restock");
+  });
+
+  test("1b: the insert written by em.flush() names the flush line", async () => {
+    await addOrder(orm.em.fork(), 1);
+    const tags = await storedTags('insert into "sqlc_mikro_orders"%');
+    assertSite(tags, ORDERS, "addOrder", "await", "addOrder");
+  });
+
   // --- 2. Savepoints ------------------------------------------------------------
 
   test("2: a query inside a nested transaction names its line", async () => {
@@ -127,6 +151,14 @@ describe("MikroORM on Postgres", { skip: !pg.url && "SQLCOMMENTER_PG is not set"
     assert.ok(sent.some((sql) => /^savepoint /i.test(sql)), `a savepoint was sent: ${sent.join("\n")}`);
     const tags = await storedTags('%count(*)%from "sqlc_mikro_orders" as "o0" where "o0"."total" <%');
     assert.deepStrictEqual(pg.callSite(tags.file), pg.site(ORDERS, "refund.count", "await"));
+  });
+
+  test("2: the insert flushed when the savepoint is released names the nested transactional line", async () => {
+    await refund(orm.em.fork(), 1);
+    const tags = await storedTags('insert into "sqlc_mikro_orders"%');
+    // The line is inside the outer callback, an arrow, so it has no func_name (see the
+    // 1a todo above).
+    assert.deepStrictEqual(pg.callSite(tags.file), pg.site(ORDERS, "refund.savepoint", "await"));
   });
 
   // --- 3. After an await, and in a task the app started -------------------------
@@ -272,6 +304,13 @@ describe("MikroORM on Postgres", { skip: !pg.url && "SQLCOMMENTER_PG is not set"
     const [customer2] = sentTags('where "o0"."customer_id" = 2');
     assert.strictEqual(customer1.route, "/customers/:id/orders");
     assert.strictEqual(customer2.route, "/reports/customers/:id");
+  });
+
+  // --- Raw SQL -----------------------------------------------------------------
+
+  test("em.execute() names its line", async () => {
+    await sumTotals(orm.em.fork());
+    assertSite(await storedTags("select sum(total) as s from sqlc_mikro_orders%"), ORDERS, "sumTotals", "execute(", "sumTotals");
   });
 
   // --- 9. Placement -------------------------------------------------------------
