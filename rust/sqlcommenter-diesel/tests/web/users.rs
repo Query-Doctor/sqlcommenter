@@ -18,3 +18,17 @@ pub async fn load_user_async(conn: &mut AsyncPgConnection, id: i32) -> QueryResu
         .first(conn)
         .await
 }
+
+/// A second call site, for a second route in the concurrent-request tests.
+pub async fn named_user_async(conn: &mut AsyncPgConnection, id: i32) -> QueryResult<String> {
+    use diesel::ExpressionMethods;
+    use diesel_async::RunQueryDsl;
+    tag!(
+        routed_users::table
+            .find(id)
+            .filter(routed_users::name.is_not_null())
+            .select(routed_users::name)
+    )
+    .first(conn)
+    .await
+}
