@@ -4,6 +4,8 @@ Needs SQLCOMMENTER_PG as in test_postgres.py.
 """
 import asyncio
 import functools
+import os
+import sysconfig
 import threading
 import uuid
 
@@ -29,6 +31,22 @@ def test_a_thread_running_only_library_code_sends_no_file():
     marker = f"m_{uuid.uuid4().hex}"
     with engine.connect() as conn:
         run_on_a_thread(functools.partial(conn.exec_driver_sql, f"SELECT 1 AS {marker}"))
+    assert stored_tags(marker) == {"db_driver": "sqlalchemy"}
+
+
+def from_a_console_script(fn):
+    """`fn`, called from code that claims to be a console script such as `bin/gunicorn`."""
+    namespace = {}
+    path = os.path.join(sysconfig.get_paths()["scripts"], "gunicorn")
+    exec(compile("def main(fn):\n    return fn()\n", path, "exec"), namespace)
+    return functools.partial(namespace["main"], fn)
+
+
+def test_a_console_script_running_only_library_code_sends_no_file():
+    engine = instrument(sa.create_engine(f"postgresql+psycopg2://{PG}"))
+    marker = f"m_{uuid.uuid4().hex}"
+    with engine.connect() as conn:
+        run_on_a_thread(from_a_console_script(functools.partial(conn.exec_driver_sql, f"SELECT 1 AS {marker}")))
     assert stored_tags(marker) == {"db_driver": "sqlalchemy"}
 
 

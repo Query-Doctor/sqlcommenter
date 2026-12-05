@@ -29,6 +29,9 @@ _STDLIB_DIRS = tuple(
         for key in ("stdlib", "platstdlib")
     }
 )
+# Console scripts (`bin/gunicorn`, `bin/uvicorn`) are the bottom frame of a server
+# process; a query with nothing above them but libraries has no app caller.
+_SCRIPTS_DIR = os.path.join(os.path.abspath(sysconfig.get_paths()["scripts"]), "")
 _INSTALLED_SEGMENTS = (
     f"{os.sep}site-packages{os.sep}",
     f"{os.sep}dist-packages{os.sep}",
@@ -43,7 +46,7 @@ def is_app_file(filename: str) -> bool:
     path = os.path.abspath(filename)
     if any(segment in path for segment in _INSTALLED_SEGMENTS):
         return False
-    return not path.startswith(_OWN_DIRS + _STDLIB_DIRS)
+    return not path.startswith(_OWN_DIRS + _STDLIB_DIRS + (_SCRIPTS_DIR,))
 
 
 def _frames(start: Optional[FrameType]) -> Iterator[FrameType]:
