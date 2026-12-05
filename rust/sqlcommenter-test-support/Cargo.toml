@@ -1,0 +1,10 @@
+[package]
+name = "sqlcommenter-test-support"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.94"
+license = "Apache-2.0"
+publish = false
+description = "What the Rust integrations' tests share: reading a statement's tags back the way SPEC.md section 3 says a reader does"
+
+[dependencies]
