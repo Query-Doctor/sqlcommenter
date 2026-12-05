@@ -50,19 +50,13 @@ class PostgresTests(TestCase):
         load_line = sys._getframe().f_lineno + 1
         assert book.author.name == "Ursula"
 
-        select_tags = pg.read_tags(pg.recorded('%FROM "django_book"%'))
-        assert pg.call_site(select_tags["file"]) == (HERE, query_line)
-        load_tags = pg.read_tags(pg.recorded('%FROM "django_author"%'))
-        assert pg.call_site(load_tags["file"]) == (HERE, load_line)
+        name = "PostgresTests.test_a_lazy_foreign_key_load_names_the_line_that_touched_it"
+        pg.assert_site(pg.tags_of('%FROM "django_book"%'), HERE, query_line, at="Book.objects", func_name=name)
+        load_tags = pg.tags_of('%FROM "django_author"%')
+        # The column of `book.author`, counted from 1 like the Node packages.
+        pg.assert_site(load_tags, HERE, load_line, at="book.author", func_name=name)
         assert load_tags["framework"] == f"django:{django.get_version()}"
         assert "controller" not in load_tags
-        if sys.version_info >= (3, 11):
-            # The column of `book.author`, counted from 1 like the Node packages.
-            line_text = open(HERE).read().splitlines()[load_line - 1]
-            assert load_tags["file"].endswith(f":{line_text.index('book.author') + 1}")
-            assert load_tags["func_name"] == (
-                "PostgresTests.test_a_lazy_foreign_key_load_names_the_line_that_touched_it"
-            )
 
     def test_an_n_plus_one_in_a_view_names_the_view_line_with_its_route(self):
         response = self.client.get("/books/")
@@ -125,10 +119,10 @@ class AsyncPostgresTests(TestCase):
 
     def assert_each_names_its_own_line(self):
         for table, function in (("django_author", count_authors), ("django_book", count_books)):
-            tags = pg.read_tags(pg.recorded(f'SELECT COUNT(*)%FROM "{table}"%'))
-            assert pg.call_site(tags["file"]) == (HERE, function.__code__.co_firstlineno + 1)
-            if sys.version_info >= (3, 11):
-                assert tags["func_name"] == function.__name__
+            pg.assert_site(
+                pg.tags_of(f'SELECT COUNT(*)%FROM "{table}"%'), HERE, function.__code__.co_firstlineno + 1,
+                at="await", func_name=function.__name__,
+            )
 
     def test_concurrent_awaits_each_name_their_own_line(self):
         assert async_to_sync(count_both)() == [1, 1]
@@ -137,8 +131,8 @@ class AsyncPostgresTests(TestCase):
     def test_an_async_view_names_its_line_with_its_route(self):
         response = async_to_sync(self.async_client.get)("/books/count/")
         assert response.content == b"1"
-        tags = pg.read_tags(pg.recorded('SELECT COUNT(*)%FROM "django_book"%'))
-        assert pg.call_site(tags["file"]) == (VIEWS, line_of(views.book_count, "acount()"))
+        tags = pg.tags_of('SELECT COUNT(*)%FROM "django_book"%')
+        pg.assert_site(tags, VIEWS, line_of(views.book_count, "acount()"), at="await", func_name="book_count")
         assert (tags["controller"], tags["route"]) == ("book-count", "/books/count/")
 
 

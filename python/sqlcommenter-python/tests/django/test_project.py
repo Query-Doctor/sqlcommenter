@@ -243,8 +243,8 @@ def test_a_custom_management_command_names_its_handle_line(project, migrated):
     tags = pg.read_tags(pg.recorded('SELECT COUNT(*)%FROM "catalog_book"%'))
     command = project.path("catalog", "management", "commands", "countsales.py")
     assert pg.call_site(tags["file"]) == (command, project.line_of(command, ".count()"))
-    if sys.version_info >= (3, 11):
-        assert tags["func_name"] == "Command.handle"
+    # Before 3.11 code objects carry only the method's own name.
+    assert tags["func_name"] == ("Command.handle" if sys.version_info >= (3, 11) else "handle")
 
 
 def _free_port():
