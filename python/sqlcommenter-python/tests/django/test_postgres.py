@@ -198,3 +198,28 @@ async def titles():
         return [book.title async for book in Book.objects.all()]
     finally:
         await sync_to_async(connections.close_all)()
+
+
+def count_on_a_thread_the_app_starts():
+    def count():
+        try:
+            return Author.objects.filter(name="Ursula").count()
+        finally:
+            connections.close_all()
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        return executor.submit(count).result()
+
+
+class ThreadTests(TransactionTestCase):
+    def setUp(self):
+        Author.objects.create(name="Ursula")
+        pg.reset()
+
+    def test_a_query_on_a_thread_the_app_started_names_the_line_on_that_thread(self):
+        assert count_on_a_thread_the_app_starts() == 1
+        pg.assert_site(
+            pg.tags_of('SELECT COUNT(*)%FROM "django_author"%'), HERE,
+            pg.line_of(count_on_a_thread_the_app_starts, "Author.objects"), at="Author.objects",
+            func_name="count_on_a_thread_the_app_starts.<locals>.count",
+        )
