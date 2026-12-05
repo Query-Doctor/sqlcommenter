@@ -21,6 +21,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.apache.ibatis.session.ExecutorType;
@@ -350,6 +352,48 @@ class PostgresEndToEndTest {
       assertEquals("PostgresEndToEndTest.aBatchedInsertFlushedAtCommitTagsTheInsertNotTheCommit", tags.get("func_name"));
     } finally {
       deletePurchasesAbove(1L);
+    }
+  }
+
+  @Test
+  void aQueryOnAThreadTheAppStartedTagsTheLineInsideTheTask() throws Exception {
+    ExecutorService executor = Executors.newSingleThreadExecutor();
+    try {
+      int line =
+          executor
+              .submit(
+                  () -> {
+                    try (SqlSession session = factory.openSession(true)) {
+                      int next = nextLine();
+                      session.getMapper(PurchaseMapper.class).findCustomer(1L);
+                      return next;
+                    }
+                  })
+              .get();
+
+      Map<String, String> tags = readTags(recorded("select id, name from sqlc_customer"));
+      assertEquals(FILE + ":" + line, callSite(tags));
+      // A lambda is named after the method that holds it (SPEC.md section 2.2).
+      assertEquals("PostgresEndToEndTest.aQueryOnAThreadTheAppStartedTagsTheLineInsideTheTask", tags.get("func_name"));
+    } finally {
+      executor.shutdown();
+    }
+  }
+
+  /**
+   * A method reference handed to an executor leaves no frame of this class on the stack: only
+   * the executor, the mapper's proxy and MyBatis. The statement then names no file, rather than a
+   * library's.
+   */
+  @Test
+  void aStatementWithNoAppFrameSendsNoFileAndNoFuncName() throws Exception {
+    ExecutorService executor = Executors.newSingleThreadExecutor();
+    try (SqlSession session = factory.openSession(true)) {
+      assertEquals(1, executor.submit(session.getMapper(PurchaseMapper.class)::countPurchases).get());
+
+      assertEquals(Map.of("db_driver", "mybatis"), readTags(recorded("select count(*) as purchases")));
+    } finally {
+      executor.shutdown();
     }
   }
 }
