@@ -383,6 +383,23 @@ for (const driver of drivers) {
           ]),
         );
       });
+
+      // An auth-style hook queries on every request, including one no route matches. Its path
+      // is not a route pattern, and a path per request would make a route per URL.
+      test("sends no route for a request that matches no route", async () => {
+        const app = Fastify();
+        await app.register(sqlcommenterFastify);
+        app.addHook("onRequest", async () => {
+          await listCustomerOrders(opened.db, 1);
+        });
+        assert.strictEqual((await app.inject("/customers/1/invoices")).statusCode, 404);
+        await app.close();
+
+        const [sent] = sentTags(opened.sent, ORDERS_OF_CUSTOMER);
+        assert.strictEqual(sent.tags.route, undefined);
+        assert.strictEqual(sent.tags.method, "GET");
+        assert.strictEqual(sent.tags.file, site(ORDERS, "listCustomerOrders", "select("));
+      });
     });
   });
 }
