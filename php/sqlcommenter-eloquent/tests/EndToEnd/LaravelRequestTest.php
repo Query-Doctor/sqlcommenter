@@ -108,6 +108,9 @@ final class LaravelRequestTest extends TestCase
         $this->assertSame('POST', $tags['method']);
     }
 
+    // No test sends two requests at once: a PHP-FPM worker handles one request at a time, so
+    // two requests never share a process. Long-running servers such as Octane are not tested.
+
     public function testAQueryOutsideARequestNamesNoRoute(): void
     {
         $this->assertSame('a', PurchaseLookup::buyer(1));

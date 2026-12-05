@@ -129,6 +129,9 @@ final class SymfonyRequestTest extends TestCase
         $this->assertSame('POST', $tags['method']);
     }
 
+    // No test sends two requests at once: a PHP-FPM worker handles one request at a time, so
+    // two requests never share a process. Long-running servers such as Octane are not tested.
+
     public function testAQueryOutsideARequestNamesNoRoute(): void
     {
         // Run after a request too: the request stack is empty again once it is handled.
