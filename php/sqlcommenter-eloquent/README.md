@@ -75,3 +75,7 @@ vendor/bin/phpunit
 
 The end-to-end tests need a Postgres with `pg_stat_statements` loaded, named in
 `SQLCOMMENTER_PG` as `user:password@host:port/db`; without it they are skipped.
+
+## Source and releases
+
+This package is developed in [Query-Doctor/sqlcommenter](https://github.com/Query-Doctor/sqlcommenter/tree/master/php/sqlcommenter-eloquent), under `php/sqlcommenter-eloquent`. The standalone repository Packagist reads is a copy that a workflow updates on every merge, so send issues and pull requests to the monorepo. A release is a tag `php/sqlcommenter-eloquent/vX.Y.Z` on master, which the workflow turns into the tag `vX.Y.Z` here.
