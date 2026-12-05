@@ -210,9 +210,7 @@ exports.wrapMainKnexAsMiddleware = (Knex, include=null, options) => {
     exports.wrapMainKnex(Knex, include, options);
 
     return (req, res, next) => {
-        data = { req: req };
-        hook.createContext(data);
         Knex.__middleware__ = true;
-        next();
+        hook.runInContext({ req: req }, req, res, next);
     }
 }

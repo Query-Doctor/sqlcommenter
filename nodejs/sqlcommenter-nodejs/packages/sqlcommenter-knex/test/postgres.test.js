@@ -293,5 +293,36 @@ pg.describeOnPostgres("Knex on Postgres", function () {
             for (const tags of sent)
                 expectSite(tags, CUSTOMERS, "findCustomer");
         });
+
+        it("keeps each of two concurrent requests' own route", async () => {
+            // The first request in creates a promise that both await, the way requests share a
+            // cached lookup, and the second resolves it. Both then query on one shared connection.
+            let bothIn;
+            let release;
+            const whenBothIn = (query) => async (req, res, next) => {
+                try {
+                    if (bothIn)
+                        release();
+                    else
+                        bothIn = new Promise((resolve) => (release = resolve));
+                    await bothIn;
+                    res.json(await query());
+                } catch (err) {
+                    next(err);
+                }
+            };
+            const statuses = await serve((app) => {
+                app.get("/customers/:id", whenBothIn(() => findCustomer(single, 1)));
+                app.post("/orders", whenBothIn(() => listOrders(single)));
+            }, [["GET", "/customers/1"], ["POST", "/orders", { total: 5 }]]);
+            expect(statuses).to.deep.equal([200, 200]);
+
+            const found = await storedTags("%FROM \"sqlc_knex_customers\"%");
+            expect({ route: found.route, method: found.method }).to.deep.equal({ route: "/customers/:id", method: "GET" });
+            expectSite(found, CUSTOMERS, "findCustomer");
+            const listed = await storedTags("%FROM \"sqlc_knex_orders\" where%");
+            expect({ route: listed.route, method: listed.method }).to.deep.equal({ route: "/orders", method: "POST" });
+            expectSite(listed, ORDERS, "listOrders");
+        });
     });
 });
