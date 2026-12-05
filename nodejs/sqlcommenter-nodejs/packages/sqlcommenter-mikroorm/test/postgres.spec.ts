@@ -21,6 +21,7 @@ import {
   findForInvoice,
   findForShipping,
   maxTotalCommented,
+  orderCounts,
   placeOrder,
   refund,
   restock,
@@ -158,6 +159,12 @@ describe("MikroORM on Postgres", { skip: !pg.url && "SQLCOMMENTER_PG is not set"
     await customerOfOrder(orm.em.fork(), 1);
     const tags = await storedTags('%from "sqlc_mikro_customers" as "c0" where "c0"."id" = $1 limit $2%');
     assertSite(tags, ORDERS, "customerOfOrder", "await", "customerOfOrder");
+  });
+
+  test("4: the N+1, a collection loaded in a loop, names the loop's line", async () => {
+    await orderCounts(orm.em.fork());
+    const tags = await storedTags('%from "sqlc_mikro_orders" as "o0" where "o0"."customer_id" in ($1)%');
+    assertSite(tags, ORDERS, "orderCounts", "await", "orderCounts");
   });
 
   // --- 5. One statement text from two call sites --------------------------------

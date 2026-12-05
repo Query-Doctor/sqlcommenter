@@ -66,6 +66,19 @@ test("restores the stack formatter that was installed before", () => {
   }
 });
 
+test("restores the app's stack trace limit", () => {
+  const installed = Error.stackTraceLimit;
+  try {
+    for (const limit of [7, 100]) {
+      Error.stackTraceLimit = limit;
+      sameSite();
+      assert.strictEqual(Error.stackTraceLimit, limit);
+    }
+  } finally {
+    Error.stackTraceLimit = installed;
+  }
+});
+
 // --- A cached caller equals the uncached one -------------------------------
 // Each shape is resolved three times from one spot: the first call takes the
 // uncached path, the next two come from the cache, and all three must be
