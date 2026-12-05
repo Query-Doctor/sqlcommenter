@@ -66,6 +66,21 @@ public sealed class PostgresEndToEndTests : IDisposable
         return new ShopContext(options.Options);
     }
 
+    internal static ShopContext Context(System.Data.Common.DbDataSource dataSource)
+    {
+        var options = new DbContextOptionsBuilder<ShopContext>().UseNpgsql(dataSource);
+        options.AddSqlCommenter();
+        return new ShopContext(options.Options);
+    }
+
+    /// <summary>The connection string, changed by <paramref name="change"/>.</summary>
+    internal static string With(Action<NpgsqlConnectionStringBuilder> change)
+    {
+        var builder = new NpgsqlConnectionStringBuilder(ConnectionString.Value);
+        change(builder);
+        return builder.ConnectionString;
+    }
+
     private static string CreateSchema()
     {
         var url = new Uri("postgresql://" + Target);
