@@ -32,9 +32,9 @@ one reads the other.
   `dist-packages` are skipped. Columns need Python 3.11 or later; before that the value is
   `path:line`.
 - `func_name`: the qualified name of the function holding that frame (`OrderService.list_orders`).
-  Before Python 3.11 it is the bare function name (`list_orders`). Omitted at module level,
-  in lambdas, in generator expressions, and in list, set and dict comprehensions before
-  Python 3.12.
+  A lambda or comprehension is named after the function holding it. Before Python 3.11 the
+  name is the bare function name (`list_orders`), and a lambda or generator expression has
+  none. Omitted at module level.
 - `db_driver`: always `peewee`.
 
 Touching a foreign key that is not loaded yet (`order.customer`) runs a query; its `file` is

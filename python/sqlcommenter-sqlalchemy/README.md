@@ -26,8 +26,9 @@ one reads the other.
   from SQLAlchemy, this package, the standard library and anything under `site-packages` or
   `dist-packages` are skipped. Columns need Python 3.11 or later; before that the value is
   `path:line`.
-- `func_name`: the qualified name of the function holding that frame. Omitted at module level
-  and in lambdas.
+- `func_name`: the qualified name of the function holding that frame. A lambda or
+  comprehension is named after the function holding it. Before Python 3.11 the name is the bare
+  function name, and a lambda or generator expression has none. Omitted at module level.
 - `db_driver`: always `sqlalchemy`.
 
 A statement that already ends in a comment is sent unchanged.

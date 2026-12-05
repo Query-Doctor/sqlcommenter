@@ -13,7 +13,8 @@ import sqlalchemy
 class Caller(NamedTuple):
     # `path:line:column`, or `path:line` where Python has no column (before 3.11).
     file: str
-    # The enclosing function's qualified name; None at module level or in a lambda.
+    # The enclosing function's qualified name; None at module level, and before
+    # Python 3.11 in a lambda or generator expression.
     func_name: Optional[str]
 
 
@@ -76,13 +77,25 @@ def _column(frame: FrameType) -> Optional[int]:
     return position[2] + 1
 
 
+# Before 3.12 these run as their own frame, called directly by the code holding them.
+_COMPREHENSIONS = ("<listcomp>", "<setcomp>", "<dictcomp>")
+
+
 def _func_name(frame: FrameType) -> Optional[str]:
     code = frame.f_code
-    name = getattr(code, "co_qualname", code.co_name)
-    # `<module>`, `<lambda>`, `<listcomp>`: no name a reader could search for.
-    if name.rsplit(".", 1)[-1].startswith("<"):
-        return None
-    return name
+    name = getattr(code, "co_qualname", None)
+    if name is None:
+        # Before 3.11 a code object has only its bare name, so a comprehension is
+        # named through its caller, and a lambda or generator gets no name.
+        if code.co_name in _COMPREHENSIONS and frame.f_back is not None:
+            return _func_name(frame.f_back)
+        name = code.co_name
+    # SPEC.md names a lambda or comprehension after the function holding it:
+    # `list_orders.<locals>.<lambda>` is `list_orders`. `<module>` has no name.
+    parts = name.split(".")
+    while parts and parts[-1].startswith("<"):
+        parts.pop()
+    return ".".join(parts) or None
 
 
 def caller_from_frames(frames: Iterable[FrameType]) -> Optional[Caller]:
