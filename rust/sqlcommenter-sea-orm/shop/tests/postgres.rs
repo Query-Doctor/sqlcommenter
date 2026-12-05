@@ -56,6 +56,7 @@ async fn postgres_records_each_statement_with_its_caller() -> Result<(), DbErr> 
     assert_eq!(orders::count_orders_in_background(&db).await?, 4);
     assert_eq!(orders::stream_largest(&db).await?, vec![40, 7, 5, 3]);
     orders::OrderRepo.refund_largest(&db, signed_up).await?;
+    assert_eq!(orders::answer_with_own_comment(&db).await?, 42);
     // A query issued from the test itself: its `file` is under `tests/`.
     assert_eq!(user::Entity::find().count(tag!(&db)).await?, 4);
     db.close().await?;
@@ -105,7 +106,7 @@ async fn postgres_records_each_statement_with_its_caller() -> Result<(), DbErr> 
             ("orders_of", &["shop/src/orders.rs:13:55"]),
             (
                 "postgres_records_each_statement_with_its_caller",
-                &["shop/tests/postgres.rs:60:43"],
+                &["shop/tests/postgres.rs:61:43"],
             ),
             ("rename_user", &["shop/src/users.rs:53:11"]),
             ("signup", &["shop/src/users.rs:31:15"]),
@@ -124,6 +125,10 @@ async fn postgres_records_each_statement_with_its_caller() -> Result<(), DbErr> 
         [
             "select coalesce(sum(total), $2)::int4 as spent from orders where user_id = $1/*db_driver='sea-orm',file='shop%2Fsrc%2Forders.rs%3A33%3A15',func_name='total_spent'*/"
         ]
+    );
+    assert_eq!(
+        recorded(&reader, "%answer%").await?,
+        ["select $1 as answer /*app='acme'*/"]
     );
     Ok(())
 }
