@@ -54,3 +54,7 @@ jobs:
           docker exec ${{ job.services.postgres.id }} psql -U postgres -c "CREATE EXTENSION pg_stat_statements"
       - run: mvn -B test -P'${{ matrix.hibernate }}'
         working-directory: ./java/sqlcommenter-hibernate
+      # The published jar is compiled against Hibernate 7; run those classes on Hibernate 6.6 too.
+      - if: matrix.hibernate == 'hibernate6'
+        run: mvn -B clean test-compile && mvn -B -Phibernate6 surefire:test
+        working-directory: ./java/sqlcommenter-hibernate
