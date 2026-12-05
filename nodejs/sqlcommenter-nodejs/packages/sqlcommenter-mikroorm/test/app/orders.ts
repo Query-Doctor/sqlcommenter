@@ -35,6 +35,11 @@ export async function restock(em: EntityManager, customerId: number) {
   }
 }
 
+export async function addOrder(em: EntityManager, customerId: number) {
+  em.create(Order, { total: 42, customer: customerId });
+  await em.flush(); // site: addOrder
+}
+
 export async function refund(em: EntityManager, customerId: number) {
   await em.transactional(async (outer) => {
     await outer.transactional(async (inner) => { // site: refund.savepoint
