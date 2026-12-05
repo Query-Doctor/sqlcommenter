@@ -118,3 +118,7 @@ The end-to-end tests need a Postgres with `pg_stat_statements` loaded, named in
 `SQLCOMMENTER_PG` as `user:password@host:port/db`; without it they are skipped.
 `SQLCOMMENTER_LAZY_MODES` (for example `ghost,native`) makes the run fail when the installed ORM
 can't build one of the lazy-loading modes listed.
+
+## Source and releases
+
+This package is developed in [Query-Doctor/sqlcommenter](https://github.com/Query-Doctor/sqlcommenter/tree/master/php/sqlcommenter-doctrine), under `php/sqlcommenter-doctrine`. The standalone repository Packagist reads is a copy that a workflow updates on every merge, so send issues and pull requests to the monorepo. A release is a tag `php/sqlcommenter-doctrine/vX.Y.Z` on master, which the workflow turns into the tag `vX.Y.Z` here.

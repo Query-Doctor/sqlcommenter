@@ -1,0 +1,71 @@
+name: PHP split repositories
+
+# Packagist reads composer.json only at a repository's root, so each PHP package
+# is copied, with its history, to a read-only repository of its own:
+#   php/sqlcommenter-eloquent -> Query-Doctor/sqlcommenter-eloquent
+#   php/sqlcommenter-doctrine -> Query-Doctor/sqlcommenter-doctrine
+# A push to master updates that repository's main branch. A tag
+# php/sqlcommenter-<name>/vX.Y.Z on master becomes the tag vX.Y.Z there, which is
+# the version Packagist publishes. `git subtree split` is deterministic, so every
+# run fast-forwards main; the push is never forced.
+
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - php/sqlcommenter-eloquent/**
+      - php/sqlcommenter-doctrine/**
+      - .github/workflows/php-split.yaml
+    tags:
+      - php/sqlcommenter-eloquent/v*
+      - php/sqlcommenter-doctrine/v*
+
+permissions:
+  contents: read
+
+jobs:
+  split:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - package: sqlcommenter-eloquent
+            key: PHP_SPLIT_ELOQUENT_DEPLOY_KEY
+          - package: sqlcommenter-doctrine
+            key: PHP_SPLIT_DOCTRINE_DEPLOY_KEY
+    concurrency:
+      group: php-split-${{ matrix.package }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Split and push
+        env:
+          PACKAGE: ${{ matrix.package }}
+          DEPLOY_KEY: ${{ secrets[matrix.key] }}
+          REF: ${{ github.ref }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          tag_prefix="refs/tags/php/$PACKAGE/"
+          if [[ "$REF" == refs/tags/* && "$REF" != "$tag_prefix"* ]]; then
+            echo "Tag $REF belongs to another package"
+            exit 0
+          fi
+          mkdir -p ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/split_key
+          chmod 600 ~/.ssh/split_key
+          ssh-keyscan github.com >> ~/.ssh/known_hosts 2>/dev/null
+          export GIT_SSH_COMMAND="ssh -i ~/.ssh/split_key -o IdentitiesOnly=yes"
+          remote="git@github.com:Query-Doctor/$PACKAGE.git"
+          split=$(git subtree split -q --prefix="php/$PACKAGE" "$SHA")
+          if [[ "$REF" == refs/heads/master ]]; then
+            git push "$remote" "$split:refs/heads/main"
+          else
+            version="${REF#"$tag_prefix"}"
+            git push "$remote" "$split:refs/tags/$version"
+          fi
+          echo "Pushed $split to $PACKAGE ($REF)"
