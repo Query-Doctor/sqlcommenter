@@ -16,7 +16,7 @@ public sealed class TransactionEndToEndTests : IDisposable
 
     public TransactionEndToEndTests()
     {
-        Assert.SkipWhen(Target is null, "SQLCOMMENTER_PG is not set");
+        Assert.SkipWhen(Skipped, "SQLCOMMENTER_PG is not set");
         _connection = new SqlCommenterConnection(new NpgsqlConnection(ConnectionString.Value));
         _connection.Open();
         Reset();

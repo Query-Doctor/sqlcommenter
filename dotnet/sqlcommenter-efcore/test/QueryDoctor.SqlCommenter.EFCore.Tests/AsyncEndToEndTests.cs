@@ -13,7 +13,7 @@ public sealed class AsyncEndToEndTests
 {
     public AsyncEndToEndTests()
     {
-        if (Target is not null) Fresh();
+        if (!Skipped) Fresh();
     }
 
     [PostgresFact]

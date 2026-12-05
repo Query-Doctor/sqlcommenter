@@ -26,7 +26,7 @@ public sealed class BothPackagesEndToEndTests : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        if (Target is null) return;
+        if (Skipped) return;
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
         builder.Services.AddDbContext<ShopContext>(options => options.UseNpgsql(ConnectionString.Value).AddSqlCommenter());

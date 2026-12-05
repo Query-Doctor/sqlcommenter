@@ -16,7 +16,7 @@ public sealed class StatementReuseEndToEndTests
 
     public StatementReuseEndToEndTests()
     {
-        Assert.SkipWhen(Target is null, "SQLCOMMENTER_PG is not set");
+        Assert.SkipWhen(Skipped, "SQLCOMMENTER_PG is not set");
         Reset();
     }
 

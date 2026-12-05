@@ -27,7 +27,7 @@ public sealed class RequestEndToEndTests : IAsyncLifetime
 
     public RequestEndToEndTests(ITestOutputHelper output)
     {
-        Assert.SkipWhen(Target is null, "SQLCOMMENTER_PG is not set");
+        Assert.SkipWhen(Skipped, "SQLCOMMENTER_PG is not set");
         _output = output;
         _sent = new SentStatements(ConnectionString.Value);
     }
