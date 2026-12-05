@@ -2,6 +2,7 @@
 
 class PostsController < ApplicationController
   skip_forgery_protection
+  before_action(only: :show) { Rendezvous.wait }
 
   def show
     render plain: Report.title_of(params[:id])
