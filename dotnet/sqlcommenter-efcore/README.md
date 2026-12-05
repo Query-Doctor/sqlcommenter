@@ -118,8 +118,10 @@ runtime.
 - A statement that already ends in a comment is sent unchanged, since readers take only the last
   comment. A comment elsewhere, such as an optimizer hint or a `TagWith` line, stays and the tags are
   appended.
-- When one command holds several statements, as a `SaveChanges` batch can, Npgsql sends them one by
-  one and only the last carries the comment.
+- When one command holds several statements, as a `SaveChanges` batch does, each statement gets the
+  comment: Npgsql sends them one by one, and pg_stat_statements records each on its own. A command
+  whose text holds a backslash in a quoted string, a `[`, or an Oracle `q'` literal gets the comment
+  on its last statement only, since there a `;` cannot be told apart from one inside a literal.
 - Values are percent-encoded with `Uri.EscapeDataString`, which also encodes `!*'()`; readers decode
   any percent-encoding.
 - Errors during tagging never fail the query.
