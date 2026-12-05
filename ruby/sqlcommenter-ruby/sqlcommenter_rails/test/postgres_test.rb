@@ -64,11 +64,13 @@ class PostgresTest < Minitest::Test
     refute tags.key?("func_name"), "a compiled template's method name is generated: #{tags.inspect}"
   end
 
-  def test_raw_sql_ending_in_a_semicolon_keeps_its_comment
-    Report.raw_count
-    text = recorded("raw_count")
-    assert_match(%r{\*/;?\z}, text.rstrip)
-    assert_equal [REPORT, line_of(REPORT, "raw_count FROM")], call_site(read_tags(text)["file"])
+  def test_raw_sql_ending_in_a_semicolon_gets_its_comment_before_the_semicolon
+    sent = DriverSpy.record { Report.raw_count }
+    text = sent.map(&:sql).grep(/raw_count/).sole
+    assert_match(%r{\ASELECT count\(\*\) AS raw_count FROM posts/\*[^;]*\*/;\z}, text)
+    tags = read_tags(recorded("raw_count"))
+    assert_equal [REPORT, line_of(REPORT, "raw_count FROM")], call_site(tags["file"])
+    assert_equal expected_func_name("Report.raw_count"), tags["func_name"]
   end
 
   def test_a_statement_already_ending_in_a_comment_is_sent_unchanged
