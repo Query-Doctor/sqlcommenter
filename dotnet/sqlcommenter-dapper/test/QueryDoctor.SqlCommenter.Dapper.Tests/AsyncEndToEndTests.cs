@@ -11,11 +11,11 @@ namespace QueryDoctor.SqlCommenter.Dapper.Tests;
 [Collection(Name)]
 public sealed class AsyncEndToEndTests
 {
-    private static readonly string Unpooled = Target is null ? "" : With(c => c.Pooling = false);
+    private static string Unpooled => With(c => c.Pooling = false);
 
     public AsyncEndToEndTests()
     {
-        Assert.SkipWhen(Target is null, "SQLCOMMENTER_PG is not set");
+        Assert.SkipWhen(Skipped, "SQLCOMMENTER_PG is not set");
         Reset();
     }
 

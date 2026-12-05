@@ -35,6 +35,8 @@ jobs:
           --health-retries 15
     env:
       SQLCOMMENTER_PG: postgres:pw@localhost:5432/postgres
+      # Without a database the end-to-end tests fail here instead of skipping.
+      SQLCOMMENTER_REQUIRE_PG: "1"
       DOTNET_CLI_TELEMETRY_OPTOUT: "1"
       DOTNET_NOLOGO: "1"
     steps:

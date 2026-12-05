@@ -32,7 +32,7 @@ public sealed class RequestEndToEndTests : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        if (Target is null) return;
+        if (Skipped) return;
         // No pooling, so each request's open is a network round trip that EF Core awaits: the
         // statement is sent on another thread, after the handler's frames have left the stack.
         _sent = new SentStatements(Unpooled());

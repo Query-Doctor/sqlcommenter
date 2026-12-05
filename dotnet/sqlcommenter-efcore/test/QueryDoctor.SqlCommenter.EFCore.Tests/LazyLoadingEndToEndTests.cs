@@ -14,7 +14,7 @@ public sealed class LazyLoadingEndToEndTests : IDisposable
 
     public LazyLoadingEndToEndTests()
     {
-        if (Target is null) return;
+        if (Skipped) return;
         var options = new DbContextOptionsBuilder<LazyShopContext>().UseNpgsql(ConnectionString.Value).UseLazyLoadingProxies();
         options.AddSqlCommenter();
         _db = new LazyShopContext(options.Options);

@@ -15,7 +15,7 @@ public sealed class TransactionEndToEndTests : IDisposable
 
     public TransactionEndToEndTests()
     {
-        if (Target is null) return;
+        if (Skipped) return;
         _db = Context(ConnectionString.Value);
         Fresh();
     }

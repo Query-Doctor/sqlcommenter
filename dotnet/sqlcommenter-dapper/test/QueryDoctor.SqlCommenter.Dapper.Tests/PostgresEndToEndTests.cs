@@ -10,7 +10,8 @@ namespace QueryDoctor.SqlCommenter.Dapper.Tests;
 /// End to end: the comment reaches Postgres and Query Doctor reads the call site from it.
 ///
 /// Needs a Postgres with pg_stat_statements loaded. Set SQLCOMMENTER_PG to
-/// <c>user:password@host:port/db</c>; without it these tests are skipped.
+/// <c>user:password@host:port/db</c>; without it these tests are skipped, unless
+/// SQLCOMMENTER_REQUIRE_PG is set, and then they fail.
 /// </summary>
 [Collection(Name)]
 public sealed class PostgresEndToEndTests : IDisposable
@@ -19,6 +20,14 @@ public sealed class PostgresEndToEndTests : IDisposable
     internal const string Name = "pg_stat_statements";
 
     internal static readonly string? Target = Environment.GetEnvironmentVariable("SQLCOMMENTER_PG");
+
+    /// <summary>
+    /// Set in CI, so that a missing database fails these tests instead of skipping them, and a
+    /// green run means they ran.
+    /// </summary>
+    internal static readonly bool Required = Environment.GetEnvironmentVariable("SQLCOMMENTER_REQUIRE_PG") is { Length: > 0 } and not "0";
+
+    internal static bool Skipped => Target is null && !Required;
     internal static readonly Lazy<string> ConnectionString = new(CreateSchema);
 
     private readonly ITestOutputHelper _output;
@@ -26,7 +35,7 @@ public sealed class PostgresEndToEndTests : IDisposable
 
     public PostgresEndToEndTests(ITestOutputHelper output)
     {
-        Assert.SkipWhen(Target is null, "SQLCOMMENTER_PG is not set");
+        Assert.SkipWhen(Skipped, "SQLCOMMENTER_PG is not set");
         _output = output;
         _connection = new SqlCommenterConnection(new NpgsqlConnection(ConnectionString.Value));
         _connection.Open();
@@ -39,6 +48,7 @@ public sealed class PostgresEndToEndTests : IDisposable
 
     private static string CreateSchema()
     {
+        if (Target is null) throw new InvalidOperationException("SQLCOMMENTER_REQUIRE_PG is set, and SQLCOMMENTER_PG names no Postgres");
         var url = new Uri("postgresql://" + Target);
         var userInfo = url.UserInfo.Split(':', 2);
         var connectionString = new NpgsqlConnectionStringBuilder

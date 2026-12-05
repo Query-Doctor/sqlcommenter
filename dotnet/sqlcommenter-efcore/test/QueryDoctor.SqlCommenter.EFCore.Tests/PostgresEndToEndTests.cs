@@ -12,7 +12,7 @@ public sealed class PostgresFactAttribute : FactAttribute
 {
     public PostgresFactAttribute()
     {
-        if (PostgresEndToEndTests.Target is null) Skip = "SQLCOMMENTER_PG is not set";
+        if (PostgresEndToEndTests.Skipped) Skip = "SQLCOMMENTER_PG is not set";
     }
 }
 
@@ -20,7 +20,8 @@ public sealed class PostgresFactAttribute : FactAttribute
 /// End to end: the comment reaches Postgres and Query Doctor reads the call site from it.
 ///
 /// Needs a Postgres with pg_stat_statements loaded. Set SQLCOMMENTER_PG to
-/// <c>user:password@host:port/db</c>; without it these tests are skipped.
+/// <c>user:password@host:port/db</c>; without it these tests are skipped, unless
+/// SQLCOMMENTER_REQUIRE_PG is set, and then they fail.
 /// </summary>
 [Collection(Name)]
 public sealed class PostgresEndToEndTests : IDisposable
@@ -29,6 +30,14 @@ public sealed class PostgresEndToEndTests : IDisposable
     internal const string Name = "pg_stat_statements";
 
     internal static readonly string? Target = Environment.GetEnvironmentVariable("SQLCOMMENTER_PG");
+
+    /// <summary>
+    /// Set in CI, so that a missing database fails these tests instead of skipping them, and a
+    /// green run means they ran.
+    /// </summary>
+    internal static readonly bool Required = Environment.GetEnvironmentVariable("SQLCOMMENTER_REQUIRE_PG") is { Length: > 0 } and not "0";
+
+    internal static bool Skipped => Target is null && !Required;
     internal static readonly Lazy<string> ConnectionString = new(CreateSchema);
 
     private readonly ITestOutputHelper _output;
@@ -37,7 +46,7 @@ public sealed class PostgresEndToEndTests : IDisposable
     public PostgresEndToEndTests(ITestOutputHelper output)
     {
         _output = output;
-        if (Target is null)
+        if (Skipped)
         {
             _db = null!;
             return;
@@ -83,6 +92,7 @@ public sealed class PostgresEndToEndTests : IDisposable
 
     private static string CreateSchema()
     {
+        if (Target is null) throw new InvalidOperationException("SQLCOMMENTER_REQUIRE_PG is set, and SQLCOMMENTER_PG names no Postgres");
         var url = new Uri("postgresql://" + Target);
         var userInfo = url.UserInfo.Split(':', 2);
         var connectionString = new NpgsqlConnectionStringBuilder

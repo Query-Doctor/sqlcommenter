@@ -19,7 +19,7 @@ public sealed class StatementReuseEndToEndTests
 
     public StatementReuseEndToEndTests()
     {
-        if (Target is not null) Fresh();
+        if (!Skipped) Fresh();
     }
 
     [PostgresFact]
