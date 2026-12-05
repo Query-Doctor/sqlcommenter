@@ -3,6 +3,7 @@ package com.querydoctor.sqlcommenter.mybatis;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Options;
 import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
 /** Statements in PurchaseMapper.xml, plus one in an annotation. */
@@ -30,4 +31,7 @@ public interface PurchaseMapper {
 
   @Insert("insert into sqlc_purchase (id, status, customer_id) values (#{id}, #{status}, 1)")
   int insertPurchase(@Param("id") long id, @Param("status") String status);
+
+  @Select("select count(*) as purchases from sqlc_purchase")
+  int countPurchases();
 }
