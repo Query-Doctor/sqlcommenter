@@ -22,8 +22,11 @@ one reads the other.
   `vendor/` and from this package are skipped, and so are `public/index.php` and `artisan`: a
   query the framework issues itself, such as a session lookup, gets no `file` tag. PHP has no
   column.
-- `func_name`: `ShortClassName.method`, or the function's name. Omitted at the top of a script
-  and inside closures.
+- `func_name`: `ShortClassName.method`, or the function's name. A closure, such as the callback
+  given to `DB::transaction()`, is named after the method or function it is written in. Omitted
+  at the top of a script and for a closure written there. Before PHP 8.4, a closure called after
+  its function returned is not named either when that function is a plain function, or when the
+  closure was bound to another class.
 - `route`: the pattern of the route handling the request, as Laravel declares it, with a
   leading `/`: `/users/{user}`, never `/users/42`.
 - `method`: the request's HTTP method.

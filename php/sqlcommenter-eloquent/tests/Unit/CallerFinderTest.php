@@ -64,17 +64,81 @@ final class CallerFinderTest extends TestCase
         );
     }
 
-    public function testAClosureHasNoFunctionName(): void
+    public function testAClosureOutsideAnyFunctionHasNoFunctionName(): void
     {
-        $frames = [
-            self::frame('/srv/app/routes/web.php', 9, 'get', 'Illuminate\Database\Query\Builder'),
-            self::frame('/srv/app/vendor/laravel/framework/src/Illuminate/Routing/Route.php', 238, '{closure}'),
-        ];
+        // A route closure in `routes/web.php`, before PHP 8.4 and since.
+        foreach (['{closure}', '{closure:/srv/app/routes/web.php:8}'] as $closure) {
+            $frames = [
+                self::frame('/srv/app/routes/web.php', 9, 'get', 'Illuminate\Database\Query\Builder'),
+                self::frame('/srv/app/vendor/laravel/framework/src/Illuminate/Routing/Route.php', 238, $closure),
+            ];
 
-        $this->assertEquals(
-            new Caller('/srv/app/routes/web.php:9', null),
-            CallerFinder::fromFrames($frames, self::OWN),
-        );
+            $this->assertEquals(
+                new Caller('/srv/app/routes/web.php:9', null),
+                CallerFinder::fromFrames($frames, self::OWN),
+                $closure,
+            );
+        }
+    }
+
+    public function testAClosureIsNamedAfterTheFunctionItsNameGivesSincePhp84(): void
+    {
+        $cases = [
+            '{closure:App\Jobs\Report::handle():11}' => 'Report.handle',
+            '{closure:{closure:App\Jobs\Report::handle():11}:12}' => 'Report.handle',
+            '{closure:App\helper():11}' => 'App\helper',
+            '{closure:{closure:/srv/app/routes/web.php:8}:9}' => null,
+        ];
+        foreach ($cases as $closure => $expected) {
+            $frames = [
+                self::frame('/srv/app/app/Jobs/Report.php', 13, 'get', 'Illuminate\Database\Query\Builder'),
+                self::frame('/srv/app/vendor/laravel/framework/src/Illuminate/Database/Concerns/ManagesTransactions.php', 35, $closure, 'App\Jobs\Report'),
+            ];
+
+            $this->assertEquals(
+                new Caller('/srv/app/app/Jobs/Report.php:13', $expected),
+                CallerFinder::fromFrames($frames, self::OWN),
+                $closure,
+            );
+        }
+    }
+
+    public function testAClosureCalledByItsHolderIsNamedAfterIt(): void
+    {
+        [$frames, $line] = (new ClosureHolder())->callsAnArrowFunction();
+
+        $this->assertEquals(new Caller(__FILE__ . ':' . $line, 'ClosureHolder.callsAnArrowFunction'), CallerFinder::fromFrames($frames, self::OWN));
+    }
+
+    public function testANestedClosureIsNamedAfterTheFunctionHoldingBoth(): void
+    {
+        [$frames, $line] = ClosureHolder::nestsClosures();
+
+        $this->assertEquals(new Caller(__FILE__ . ':' . $line, 'ClosureHolder.nestsClosures'), CallerFinder::fromFrames($frames, self::OWN));
+    }
+
+    public function testAClosureInATraitMethodIsNamedAfterTheClassUsingTheTrait(): void
+    {
+        [$frames, $line] = (new ClosureHolder())->callsFromATrait();
+
+        $this->assertEquals(new Caller(__FILE__ . ':' . $line, 'ClosureHolder.callsFromATrait'), CallerFinder::fromFrames($frames, self::OWN));
+    }
+
+    public function testAClosureCalledAfterItsHolderReturnedIsNamedAfterIt(): void
+    {
+        // A model event registered in `booted()` runs long after `booted()` returned.
+        $holder = new ClosureHolder();
+        $holder->registers();
+        [$frames, $line] = $holder->fire();
+
+        $this->assertEquals(new Caller(__FILE__ . ':' . $line, 'ClosureHolder.registers'), CallerFinder::fromFrames($frames, self::OWN));
+    }
+
+    public function testAClosureInAFunctionIsNamedAfterTheFunction(): void
+    {
+        [$frames, $line] = closure_holder();
+
+        $this->assertEquals(new Caller(__FILE__ . ':' . $line, __NAMESPACE__ . '\closure_holder'), CallerFinder::fromFrames($frames, self::OWN));
     }
 
     public function testAPlainFunctionIsNamedWithoutAClass(): void
@@ -136,4 +200,58 @@ final class CallerFinderTest extends TestCase
             $this->assertNull(CallerFinder::fromFrames($frames, self::OWN), $entry);
         }
     }
+}
+
+trait HoldsAClosure
+{
+    public function callsFromATrait(): array
+    {
+        return ClosureHolder::run(fn () => [ClosureHolder::frames(), __LINE__]);
+    }
+}
+
+/** Closures written in methods and a function, each returning the frames its body sees. */
+final class ClosureHolder
+{
+    use HoldsAClosure;
+
+    private ?\Closure $listener = null;
+
+    public static function frames(): array
+    {
+        return debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS);
+    }
+
+    /** Stands in for `DB::transaction()`: calls the closure it is given. */
+    public static function run(callable $callback): array
+    {
+        return $callback();
+    }
+
+    public function callsAnArrowFunction(): array
+    {
+        return self::run(fn () => [self::frames(), __LINE__]);
+    }
+
+    public static function nestsClosures(): array
+    {
+        return self::run(function () {
+            return self::run(fn () => [self::frames(), __LINE__]);
+        });
+    }
+
+    public function registers(): void
+    {
+        $this->listener = fn () => [self::frames(), __LINE__];
+    }
+
+    public function fire(): array
+    {
+        return ($this->listener)();
+    }
+}
+
+function closure_holder(): array
+{
+    return ClosureHolder::run(fn () => [ClosureHolder::frames(), __LINE__]);
 }

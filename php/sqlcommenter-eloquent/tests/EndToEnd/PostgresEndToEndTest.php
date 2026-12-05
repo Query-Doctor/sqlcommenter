@@ -102,6 +102,70 @@ final class PostgresEndToEndTest extends TestCase
         $this->assertSame([__FILE__, $line], self::callSite(self::readTags($text)['file']));
     }
 
+    public function testAQueryInATransactionCallbackNamesTheMethodHoldingTheCallback(): void
+    {
+        $db = Capsule::connection();
+        $line = null;
+        $db->transaction(function () use ($db, &$line): void {
+            $this->assertSame(1, $db->transactionLevel());
+            $line = __LINE__ + 1;
+            $db->table('sqlc_customer')->select('id as m_tx_callback')->get();
+        });
+
+        $tags = self::readTags(self::recorded('m_tx_callback'));
+        $this->assertSame([__FILE__, $line], self::callSite($tags['file']));
+        $this->assertSame('PostgresEndToEndTest.testAQueryInATransactionCallbackNamesTheMethodHoldingTheCallback', $tags['func_name']);
+    }
+
+    public function testAQueryInAnArrowFunctionTransactionNamesTheMethodHoldingIt(): void
+    {
+        $db = Capsule::connection();
+        $line = __LINE__ + 1;
+        $db->transaction(fn () => $db->table('sqlc_customer')->select('id as m_tx_arrow')->get());
+
+        $tags = self::readTags(self::recorded('m_tx_arrow'));
+        $this->assertSame([__FILE__, $line], self::callSite($tags['file']));
+        $this->assertSame('PostgresEndToEndTest.testAQueryInAnArrowFunctionTransactionNamesTheMethodHoldingIt', $tags['func_name']);
+    }
+
+    public function testAWriteBetweenBeginAndCommitTagsItsCallSite(): void
+    {
+        $db = Capsule::connection();
+        $db->beginTransaction();
+        try {
+            $line = __LINE__ + 1;
+            Customer::query()->create(['id' => 3, 'name' => 'm_tx_begin']);
+            $this->assertSame(1, $db->transactionLevel());
+            $db->commit();
+
+            $tags = self::readTags(self::recorded('insert into "sqlc_customer"'));
+            $this->assertSame([__FILE__, $line], self::callSite($tags['file']));
+            $this->assertSame('PostgresEndToEndTest.testAWriteBetweenBeginAndCommitTagsItsCallSite', $tags['func_name']);
+        } finally {
+            $db->table('sqlc_customer')->where('id', 3)->delete();
+        }
+    }
+
+    public function testAQueryInASavepointNamesTheMethodHoldingBothCallbacks(): void
+    {
+        $db = Capsule::connection();
+        $line = null;
+        $db->transaction(function () use ($db, &$line): void {
+            $db->transaction(function () use ($db, &$line): void {
+                $this->assertSame(2, $db->transactionLevel());
+                $line = __LINE__ + 1;
+                $db->table('sqlc_customer')->select('id as m_savepoint')->get();
+            });
+        });
+
+        // The inner callback ran in a savepoint. Laravel sends SAVEPOINT straight to PDO, so
+        // that statement itself carries no tags.
+        $this->assertSame('SAVEPOINT $1', self::recorded('SAVEPOINT'));
+        $tags = self::readTags(self::recorded('m_savepoint'));
+        $this->assertSame([__FILE__, $line], self::callSite($tags['file']));
+        $this->assertSame('PostgresEndToEndTest.testAQueryInASavepointNamesTheMethodHoldingBothCallbacks', $tags['func_name']);
+    }
+
     public function testARawSelectWithABindingTagsItsCallSite(): void
     {
         $line = __LINE__ + 1;
@@ -157,6 +221,7 @@ final class Customer extends Model
 {
     protected $table = 'sqlc_customer';
     public $timestamps = false;
+    protected $guarded = [];
 }
 
 final class Purchase extends Model
