@@ -41,13 +41,10 @@ func (r *prepareRecorder) take() []string {
 }
 
 // connect opens a real connection with a temporary products table, or skips
-// without PILOT_PG_DSN.
+// without PILOT_PG_DSN (see pgDSN).
 func connect(t *testing.T) (*pgx.Conn, *prepareRecorder) {
 	t.Helper()
-	dsn := os.Getenv("PILOT_PG_DSN")
-	if dsn == "" {
-		t.Skip("PILOT_PG_DSN not set")
-	}
+	dsn := pgDSN(t)
 	ctx := context.Background()
 	cfg, err := pgx.ParseConfig(dsn)
 	if err != nil {
@@ -207,4 +204,21 @@ func TestPostgresTransactions(t *testing.T) {
 	if err := conn.QueryRow(ctx, "SELECT (SELECT stock FROM products WHERE id = 1), (SELECT stock FROM products WHERE id = 2)").Scan(&a, &b); err != nil || a != 10 || b != 0 {
 		t.Fatalf("stock = %d, %d, err = %v", a, b, err)
 	}
+}
+
+// pgDSN returns PILOT_PG_DSN. Without it the test skips, unless
+// SQLCOMMENTER_REQUIRE_PG is set, as CI sets it: there a missing database
+// fails the run instead of turning it green.
+func pgDSN(t *testing.T) string {
+	t.Helper()
+	dsn := os.Getenv("PILOT_PG_DSN")
+	switch {
+	case dsn != "":
+		return dsn
+	case os.Getenv("SQLCOMMENTER_REQUIRE_PG") != "":
+		t.Fatal("SQLCOMMENTER_REQUIRE_PG is set but PILOT_PG_DSN is not")
+	default:
+		t.Skip("PILOT_PG_DSN not set")
+	}
+	return ""
 }
