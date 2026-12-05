@@ -232,6 +232,14 @@ public sealed class PostgresEndToEndTests : IDisposable
     }
 
     [PostgresFact]
+    public async Task RawSqlAlreadyEndingInACommentIsSentUnchanged()
+    {
+        await _db.Database.ExecuteSqlRawAsync("UPDATE sqlc_ef_customer SET name = name WHERE id = {0} /*mine='1'*/;", 2);
+
+        Assert.Equal(new Dictionary<string, string> { ["mine"] = "1" }, ReadTags(Recorded("UPDATE sqlc_ef_customer")));
+    }
+
+    [PostgresFact]
     public async Task AppCodeInAnotherAssemblyIsTheCallSite()
     {
         var (names, line) = await CustomerQueries.NamesAsync(_db);
