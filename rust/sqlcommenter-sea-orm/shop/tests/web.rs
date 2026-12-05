@@ -6,8 +6,8 @@
 //! in their comment are one statement, so each step resets it and reads back one text. The
 //! pool has one connection, so a second route reuses the connection that prepared the first.
 //!
-//! `SQLCOMMENTER_TEST_DATABASE_URL=postgres://postgres@127.0.0.1:49792/pilot_rust_routes \
-//!  cargo test -p shop --test web -- --ignored`
+//! `SQLCOMMENTER_TEST_DATABASE_URL=postgres://postgres:pw@127.0.0.1:5432/postgres \
+//!  cargo test -p shop --test web -- --include-ignored`
 //! Set `SQLCOMMENTER_RECORDED` to a file path to append each recorded text to it as a JSON
 //! string per line, for `check-tags.mjs`.
 
@@ -21,21 +21,11 @@ use sea_orm::{ConnectOptions, ConnectionTrait, Database, DatabaseConnection, Sta
 use shop::users;
 use sqlcommenter_actix_web::SqlCommenter;
 use sqlcommenter_axum::SqlCommenterLayer;
+use sqlcommenter_test_support::{assert_tags, database_url};
 use tower::ServiceExt;
 
 /// Tests reset pg_stat_statements for the whole database, so they take turns.
 static DATABASE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-
-fn database_url() -> String {
-    std::env::var("SQLCOMMENTER_TEST_DATABASE_URL")
-        .expect("set SQLCOMMENTER_TEST_DATABASE_URL to a database with pg_stat_statements")
-}
-
-fn tag_value<'a>(sql: &'a str, key: &str) -> Option<&'a str> {
-    let start = sql.find(&format!(",{key}='"))? + key.len() + 3;
-    let len = sql[start..].find('\'')?;
-    Some(&sql[start..start + len])
-}
 
 async fn pool() -> DatabaseConnection {
     let mut options = ConnectOptions::new(database_url());
@@ -88,17 +78,25 @@ async fn recorded(db: &DatabaseConnection, step: impl Future<Output = String>) -
     text
 }
 
+/// The call site's tags, plus `method` and `route` when given.
+#[track_caller]
+fn assert_site(text: &str, file: &str, func: &str, method: Option<&str>, route: Option<&str>) {
+    let mut expected = vec![
+        ("db_driver", "sea-orm"),
+        ("file", file),
+        ("func_name", func),
+    ];
+    expected.extend(method.map(|m| ("method", m)));
+    expected.extend(route.map(|r| ("route", r)));
+    assert_tags(text, &expected);
+}
+
+const FIND_USER_QUERY: &str = "SELECT \"users\".\"id\", \"users\".\"name\" FROM \"users\" WHERE \"users\".\"id\" = $1 LIMIT $2/*";
+
+#[track_caller]
 fn assert_request(text: &str, method: Option<&str>, route: Option<&str>) {
-    assert!(
-        text.starts_with(
-            "SELECT \"users\".\"id\", \"users\".\"name\" FROM \"users\" WHERE \"users\".\"id\" = $1 LIMIT $2\
-             /*db_driver='sea-orm',file='shop%2Fsrc%2Fusers.rs%3A11%3A38',func_name='find_user'"
-        ),
-        "{text}"
-    );
-    assert!(text.ends_with("'*/"), "{text}");
-    assert_eq!(tag_value(text, "method"), method, "{text}");
-    assert_eq!(tag_value(text, "route"), route, "{text}");
+    assert!(text.starts_with(FIND_USER_QUERY), "{text}");
+    assert_site(text, "shop/src/users.rs:11:38", "find_user", method, route);
 }
 
 async fn load(db: DatabaseConnection, id: i32) -> String {
@@ -117,19 +115,23 @@ async fn load_in_transaction(db: DatabaseConnection, id: i32) -> String {
         .name
 }
 
-/// A statement on a transaction begun through `tag!` keeps that `tag!`'s request keys.
+/// A statement on a transaction begun through `tag!` keeps that `tag!`'s call site and
+/// request keys.
+#[track_caller]
 fn assert_in_transaction(text: &str) {
-    assert!(
-        text.ends_with(
-            "func_name='find_user_in_transaction',method='GET',route='%2Fusers%2F%7Bid%7D%2Ftransaction'*/"
-        ),
-        "{text}"
+    assert!(text.starts_with(FIND_USER_QUERY), "{text}");
+    assert_site(
+        text,
+        "shop/src/users.rs:64:15",
+        "find_user_in_transaction",
+        Some("GET"),
+        Some("/users/{id}/transaction"),
     );
 }
 
-const USERS_ID: Option<&str> = Some("%2Fusers%2F%7Bid%7D");
-const ADMIN_USERS_ID: Option<&str> = Some("%2Fadmin%2Fusers%2F%7Bid%7D");
-const CARRIED: Option<&str> = Some("%2Fusers%2F%7Bid%7D%2Fcarried");
+const USERS_ID: Option<&str> = Some("/users/{id}");
+const ADMIN_USERS_ID: Option<&str> = Some("/admin/users/{id}");
+const CARRIED: Option<&str> = Some("/users/{id}/carried");
 
 #[tokio::test]
 #[ignore = "needs Postgres with pg_stat_statements; set SQLCOMMENTER_TEST_DATABASE_URL"]

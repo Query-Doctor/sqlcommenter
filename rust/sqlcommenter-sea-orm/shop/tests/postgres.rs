@@ -2,26 +2,16 @@
 //! back the statement texts Postgres recorded.
 //!
 //! Needs a database where `pg_stat_statements` is installed:
-//! `SQLCOMMENTER_TEST_DATABASE_URL=postgres://postgres@127.0.0.1:49792/pilot_rust_seaorm \
-//!  cargo test -p shop -- --ignored`
+//! `SQLCOMMENTER_TEST_DATABASE_URL=postgres://postgres:pw@127.0.0.1:5432/postgres \
+//!  cargo test -p shop --test postgres -- --include-ignored`
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use sea_orm::{ConnectionTrait, Database, DatabaseConnection, DbErr, EntityTrait, PaginatorTrait};
 use shop::entities::user;
 use shop::{orders, users};
 use sqlcommenter_sea_orm::tag;
-
-fn database_url() -> String {
-    std::env::var("SQLCOMMENTER_TEST_DATABASE_URL")
-        .expect("set SQLCOMMENTER_TEST_DATABASE_URL to a database with pg_stat_statements")
-}
-
-fn tag_value<'a>(sql: &'a str, key: &str) -> Option<&'a str> {
-    let start = sql.find(&format!("{key}='"))? + key.len() + 2;
-    let len = sql[start..].find('\'')?;
-    Some(&sql[start..start + len])
-}
+use sqlcommenter_test_support::{database_url, tags};
 
 async fn recorded(db: &DatabaseConnection, like: &str) -> Result<Vec<String>, DbErr> {
     let rows = db
@@ -74,65 +64,66 @@ async fn postgres_records_each_statement_with_its_caller() -> Result<(), DbErr> 
     let reader = Database::connect(database_url()).await?;
     let statements = recorded(&reader, "%func_name%").await?;
 
-    let mut by_func: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    // Each statement decoded as Query Doctor reads it: function, then the exact call sites.
+    let mut by_func: BTreeMap<String, Vec<&str>> = BTreeMap::new();
+    let mut sites: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for sql in &statements {
+        let tags = tags(sql);
+        assert_eq!(tags["db_driver"], "sea-orm", "{sql}");
+        assert_eq!(sql.matches("/*").count(), 1, "exactly one comment: {sql}");
         by_func
-            .entry(tag_value(sql, "func_name").expect("func_name"))
+            .entry(tags["func_name"].clone())
             .or_default()
             .push(sql);
+        sites
+            .entry(tags["func_name"].clone())
+            .or_default()
+            .insert(tags["file"].clone());
     }
+    let expected = |pairs: &[(&str, &[&str])]| -> BTreeMap<String, BTreeSet<String>> {
+        pairs
+            .iter()
+            .map(|(func, files)| {
+                let files = files.iter().map(|f| (*f).to_owned()).collect();
+                ((*func).to_owned(), files)
+            })
+            .collect()
+    };
     assert_eq!(
-        by_func.keys().copied().collect::<Vec<_>>(),
-        [
-            "OrderRepo%3A%3Arefund_largest",
-            "big_orders",
-            "count_orders_in_background",
-            "create_user",
-            "find_user",
-            "orders_of",
-            "postgres_records_each_statement_with_its_caller",
-            "rename_user",
-            "signup",
-            "stream_largest",
-            "total_spent",
-            "users_with_orders",
-        ],
+        sites,
+        expected(&[
+            (
+                "OrderRepo::refund_largest",
+                // The select runs on the transaction begun at 63, so it carries that `tag!`;
+                // the delete goes through its own `tag!` at 73. A limit: see README.
+                &["shop/src/orders.rs:63:9", "shop/src/orders.rs:73:35"],
+            ),
+            ("big_orders", &["shop/src/orders.rs:21:14"]),
+            ("count_orders_in_background", &["shop/src/orders.rs:40:59"]),
+            ("create_user", &["shop/src/users.rs:23:45"]),
+            ("find_user", &["shop/src/users.rs:11:38"]),
+            ("orders_of", &["shop/src/orders.rs:13:55"]),
+            (
+                "postgres_records_each_statement_with_its_caller",
+                &["shop/tests/postgres.rs:60:43"],
+            ),
+            ("rename_user", &["shop/src/users.rs:53:11"]),
+            ("signup", &["shop/src/users.rs:31:15"]),
+            ("stream_largest", &["shop/src/orders.rs:48:14"]),
+            ("total_spent", &["shop/src/orders.rs:33:15"]),
+            ("users_with_orders", &["shop/src/users.rs:42:14"]),
+        ]),
         "recorded: {statements:#?}"
     );
-    for (func, sqls) in &by_func {
-        let expected_file = match *func {
-            "postgres_records_each_statement_with_its_caller" => "shop%2Ftests%2Fpostgres.rs",
-            "create_user" | "find_user" | "rename_user" | "signup" | "users_with_orders" => {
-                "shop%2Fsrc%2Fusers.rs"
-            }
-            _ => "shop%2Fsrc%2Forders.rs",
-        };
-        for sql in sqls {
-            let file = tag_value(sql, "file").expect("file");
-            assert!(
-                file.starts_with(&format!("{expected_file}%3A")),
-                "{func}: {sql}"
-            );
-            assert_eq!(sql.matches("/*").count(), 1, "exactly one comment: {sql}");
-            assert!(sql.contains("db_driver='sea-orm'"), "{sql}");
-        }
-    }
     // sea-orm's nested save opens its own transaction and inserts both rows in it.
     assert_eq!(by_func["signup"].len(), 2, "{:#?}", by_func["signup"]);
-    // The select runs on the transaction begun by tag!, the delete through its own tag!.
-    let refund = &by_func["OrderRepo%3A%3Arefund_largest"];
-    assert_eq!(refund.len(), 2, "{refund:#?}");
-    assert_ne!(
-        tag_value(refund[0], "file"),
-        tag_value(refund[1], "file"),
-        "{refund:#?}"
-    );
     // Sent as `…$1/*…*/;`. Postgres records the text without the `;`; a comment placed after
     // it would have been dropped.
-    let total = by_func["total_spent"][0];
-    assert!(
-        total.starts_with("select coalesce(sum(total)") && total.ends_with("*/"),
-        "{total}"
+    assert_eq!(
+        by_func["total_spent"],
+        [
+            "select coalesce(sum(total), $2)::int4 as spent from orders where user_id = $1/*db_driver='sea-orm',file='shop%2Fsrc%2Forders.rs%3A33%3A15',func_name='total_spent'*/"
+        ]
     );
     Ok(())
 }
