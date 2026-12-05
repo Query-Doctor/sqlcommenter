@@ -157,8 +157,9 @@ class Project:
 
 @pytest.fixture(scope="module")
 def project():
-    # Not under pytest's tmp_path, whose directories are named after the test.
-    root = tempfile.mkdtemp(prefix="shopapp")
+    # Not under pytest's tmp_path, whose directories are named after the test. The real
+    # path, as Python names the project's files: macOS links /var to /private/var.
+    root = os.path.realpath(tempfile.mkdtemp(prefix="shopapp"))
     database = f"shop_{uuid.uuid4().hex[:12]}"
     params = pg.connect_params()
     env = dict(
