@@ -21,4 +21,31 @@ class Report
   def self.already_commented
     ActiveRecord::Base.connection.select_value("SELECT 1 AS already_commented /* mine */")
   end
+
+  # The writes go to comments, so the posts the other tests read stay as they are.
+  def self.comment_in_transaction(post_id)
+    ActiveRecord::Base.transaction do
+      Comment.create!(post_id: post_id, body: "in a transaction block")
+    end
+  end
+
+  # Active Record's begin and commit without a block: the transaction manager's own calls, which
+  # Rails' transactional tests use.
+  def self.comment_between_begin_and_commit(post_id)
+    connection = ActiveRecord::Base.connection
+    connection.begin_transaction
+    Comment.create!(post_id: post_id, body: "between begin and commit")
+    connection.commit_transaction
+  end
+
+  # The outer write comes first: Active Record opens no savepoint in a transaction that has sent
+  # nothing yet.
+  def self.comment_in_savepoint(post_id)
+    Comment.transaction do
+      Comment.create!(post_id: post_id, body: "before the savepoint")
+      Comment.transaction(requires_new: true) do
+        Comment.create!(post_id: post_id, body: "in a savepoint")
+      end
+    end
+  end
 end
