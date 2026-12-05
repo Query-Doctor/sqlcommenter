@@ -77,14 +77,14 @@ class Tests(TestCase):
         query = self.get_query()
         self.assertIn("/*controller='home'", query)
         self.assertIn("framework='%s'" % doubled('django:' + django.get_version()), query)
-        self.assertRoute('', query)
+        self.assertRoute('/', query)
         self.assertIn("method='GET'", query)
 
     def test_basic_multiple_db_support(self):
         query = self.get_query(path='/other/', view=views.home_other_db, using='other')
         self.assertIn("/*controller='some-other-db-path'", query)
         self.assertIn("framework='%s'" % doubled('django:' + django.get_version()), query)
-        self.assertRoute('other/', query)
+        self.assertRoute('/other/', query)
 
     def test_basic_disabled(self):
         with self.settings(
@@ -96,14 +96,22 @@ class Tests(TestCase):
     def test_non_root_path(self):
         query = self.get_query(path='/path/')
         self.assertIn("/*controller='some-path'", query)
-        self.assertRoute('path/', query)
+        self.assertRoute('/path/', query)
+
+    def test_route_keeps_its_converters(self):
+        query = self.get_query(path='/authors/7/')
+        self.assertRoute('/authors/<int:pk>/', query)
+
+    def test_regex_route_starts_with_a_slash_in_place_of_its_caret(self):
+        query = self.get_query(path='/archive/2026/')
+        self.assertRoute('/archive/(?P<year>[0-9]{4})/$', query)
 
     def test_app_path(self):
         with self.settings(SQLCOMMENTER_WITH_APP_NAME=True):
             query = self.get_query(path=reverse('app_urls:app-path'))
             self.assertIn("/*app_name='app_urls'", query)
             self.assertIn("controller='%s'" % doubled('app_urls:app-path'), query)
-            self.assertRoute('app-urls/app-path/', query)
+            self.assertRoute('/app-urls/app-path/', query)
 
     def test_app_name_disabled(self):
         query = self.get_query(path=reverse('app_urls:app-path'))

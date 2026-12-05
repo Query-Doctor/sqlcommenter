@@ -114,7 +114,7 @@ class QueryWrapper:
             controller=resolver_match.view_name if resolver_match and with_controller else None,
             # route is the pattern that matched a request with a controller i.e. the regex
             # See https://docs.djangoproject.com/en/stable/ref/urlresolvers/#django.urls.ResolverMatch.route
-            route=resolver_match.route if resolver_match and with_route else None,
+            route=_route(resolver_match.route) if resolver_match and with_route else None,
             # The HTTP method, such as GET.
             method=getattr(request, 'method', None) if with_method else None,
             # app_name is the application namespace for the URL pattern that matches the URL.
@@ -141,6 +141,13 @@ class QueryWrapper:
         # Django's backends %-format the statement whenever it has parameters.
         sql = comment_sql(sql, meta, double_percent=params is not None or many)
         return execute(sql, params, many, context)
+
+
+def _route(route):
+    # Django's routes are relative to the site root, and a re_path route starts
+    # with '^', which Django also drops when it joins an included route. Routes
+    # in SPEC.md start with '/': '' becomes '/', '^archive/$' becomes '/archive/$'.
+    return '/' + route.removeprefix('^')
 
 
 _query_wrapper = QueryWrapper()

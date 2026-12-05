@@ -14,7 +14,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-from django.urls import include, path
+from django.urls import include, path, re_path
 
 from . import views
 
@@ -25,4 +25,6 @@ urlpatterns = [
     path('app-urls/', include('tests.django.app_urls')),
     path('books/', views.book_titles, name='book-titles'),
     path('books/count/', views.book_count, name='book-count'),
+    path('authors/<int:pk>/', views.home, name='author'),
+    re_path(r'^archive/(?P<year>[0-9]{4})/$', views.home, name='archive'),
 ]

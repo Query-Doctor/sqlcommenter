@@ -294,7 +294,7 @@ def test_a_request_names_the_view_line_and_framework_queries_name_none(project, 
     for table in ("catalog_book", "catalog_author"):
         tags = pg.read_tags(pg.recorded(f'%FROM "{table}"%'))
         assert pg.call_site(tags["file"]) == (views, n_plus_one_line)
-        assert (tags["controller"], tags["route"], tags["method"]) == ("books", "books/", "GET")
+        assert (tags["controller"], tags["route"], tags["method"]) == ("books", "/books/", "GET")
         if sys.version_info >= (3, 12):
             assert tags["func_name"] == "books"
 
