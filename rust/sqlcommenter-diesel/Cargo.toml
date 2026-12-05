@@ -12,6 +12,7 @@ sqlcommenter-core = { version = "0.1.0", path = "../sqlcommenter-core" }
 diesel = { version = "2.4.1", default-features = false }
 
 [dev-dependencies]
+sqlcommenter-test-support = { path = "../sqlcommenter-test-support" }
 diesel = { version = "2.4.1", default-features = false, features = ["postgres"] }
 diesel-async = { version = "0.10.1", features = ["postgres"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

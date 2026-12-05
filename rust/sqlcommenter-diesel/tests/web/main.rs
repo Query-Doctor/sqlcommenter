@@ -7,8 +7,8 @@
 //! connection type is one shared connection, so a second route reaches the connection whose
 //! statement cache already holds the first route's statement.
 //!
-//! `SQLCOMMENTER_TEST_DATABASE_URL=postgres://postgres@127.0.0.1:49792/pilot_rust_routes \
-//!  cargo test --test web -- --ignored`
+//! `SQLCOMMENTER_TEST_DATABASE_URL=postgres://postgres:pw@127.0.0.1:5432/postgres \
+//!  cargo test --test web -- --include-ignored`
 //! Set `SQLCOMMENTER_RECORDED` to a file path to append each recorded text to it as a JSON
 //! string per line, for `check-tags.mjs`.
 
@@ -21,6 +21,7 @@ use std::sync::{Arc, Mutex};
 use diesel::prelude::*;
 use diesel::sql_types::Text;
 use diesel_async::{AsyncConnection, AsyncPgConnection};
+use sqlcommenter_test_support::{assert_tags, database_url};
 
 pub mod schema {
     diesel::table! {
@@ -33,17 +34,6 @@ pub mod schema {
 
 /// Tests reset pg_stat_statements for the whole database, so they take turns.
 static DATABASE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-
-fn database_url() -> String {
-    std::env::var("SQLCOMMENTER_TEST_DATABASE_URL")
-        .expect("set SQLCOMMENTER_TEST_DATABASE_URL to a database with pg_stat_statements")
-}
-
-fn tag_value<'a>(sql: &'a str, key: &str) -> Option<&'a str> {
-    let start = sql.find(&format!(",{key}='"))? + key.len() + 3;
-    let len = sql[start..].find('\'')?;
-    Some(&sql[start..start + len])
-}
 
 #[derive(QueryableByName)]
 struct Recorded {
@@ -125,23 +115,33 @@ impl Db {
     }
 }
 
+/// The call site's tags, plus `method` and `route` when given.
+#[track_caller]
+fn assert_site(text: &str, file: &str, func: &str, method: Option<&str>, route: Option<&str>) {
+    let mut expected = vec![("db_driver", "diesel"), ("file", file), ("func_name", func)];
+    expected.extend(method.map(|m| ("method", m)));
+    expected.extend(route.map(|r| ("route", r)));
+    assert_tags(text, &expected);
+}
+
 /// `line` is where `tag!` sits in `users.rs`.
+#[track_caller]
 fn assert_request(text: &str, line: u32, func: &str, method: Option<&str>, route: Option<&str>) {
-    let start = format!(
-        "SELECT \"routed_users\".\"name\" FROM \"routed_users\" WHERE (\"routed_users\".\"id\" = $1) LIMIT $2\
-         /*db_driver='diesel',file='tests%2Fweb%2Fusers.rs%3A{line}%3A5',func_name='{func}'"
+    assert!(
+        text.starts_with(
+            "SELECT \"routed_users\".\"name\" FROM \"routed_users\" WHERE (\"routed_users\".\"id\" = $1) LIMIT $2/*"
+        ),
+        "{text}"
     );
-    assert!(text.starts_with(&start), "{text}");
-    assert!(text.ends_with("'*/"), "{text}");
-    assert_eq!(tag_value(text, "method"), method, "{text}");
-    assert_eq!(tag_value(text, "route"), route, "{text}");
+    let file = format!("tests/web/users.rs:{line}:5");
+    assert_site(text, &file, func, method, route);
 }
 
 const SYNC: (u32, &str) = (12, "load_user");
 const ASYNC: (u32, &str) = (17, "load_user_async");
-const USERS_ID: Option<&str> = Some("%2Fusers%2F%7Bid%7D");
-const ADMIN_USERS_ID: Option<&str> = Some("%2Fadmin%2Fusers%2F%7Bid%7D");
-const CARRIED: Option<&str> = Some("%2Fusers%2F%7Bid%7D%2Fcarried");
+const USERS_ID: Option<&str> = Some("/users/{id}");
+const ADMIN_USERS_ID: Option<&str> = Some("/admin/users/{id}");
+const CARRIED: Option<&str> = Some("/users/{id}/carried");
 
 /// The steps both frameworks run: `send(method, uri)` sends a request to the app.
 async fn check<F: Future<Output = String>>(
@@ -154,9 +154,7 @@ async fn check<F: Future<Output = String>>(
         ("/async", async_line, async_func),
     ] {
         let uri = |path: &str| -> &'static str { format!("{prefix}{path}").leak() };
-        let route = |r: Option<&str>| {
-            r.map(|r| -> &str { format!("{}{r}", prefix.replace('/', "%2F")).leak() })
-        };
+        let route = |r: Option<&str>| r.map(|r| -> &str { format!("{prefix}{r}").leak() });
         let first = db.recorded(send("GET", uri("/users/1"))).await;
         assert_request(&first, line, func, Some("GET"), route(USERS_ID));
         let second = db.recorded(send("POST", uri("/admin/users/1"))).await;
