@@ -10,9 +10,8 @@ Python modules for popular projects that add meta info to your SQL queries as co
 
 ## Install
 
-The distribution is `query-doctor-sqlcommenter`; the import path is still
-`google.cloud.sqlcommenter`. Uninstall `google-cloud-sqlcommenter` first: both install the same
-modules.
+The distribution is `query-doctor-sqlcommenter` and its modules live under
+`query_doctor_sqlcommenter`, so it installs alongside Google's `google-cloud-sqlcommenter`.
 
 Python 3.9 or later; Django 5.2 needs 3.10, Django 6 needs 3.12. Install the extra for your
 framework or driver, plus `opentelemetry` to record the trace context:
@@ -37,11 +36,11 @@ adds the request's view, route and HTTP method:
 ```python
 INSTALLED_APPS = [
     ...
-    'google.cloud.sqlcommenter.django',
+    'query_doctor_sqlcommenter.django',
 ]
 
 MIDDLEWARE = [
-    'google.cloud.sqlcommenter.django.middleware.SqlCommenter',
+    'query_doctor_sqlcommenter.django.middleware.SqlCommenter',
     ...
 ]
 ```
@@ -90,7 +89,7 @@ SQLAlchemy's and Peewee's statements, for FastAPI and for Flask.
 
 ```python
 from fastapi import FastAPI
-from google.cloud.sqlcommenter.fastapi import SQLCommenterMiddleware
+from query_doctor_sqlcommenter.fastapi import SQLCommenterMiddleware
 
 app = FastAPI()
 
@@ -105,7 +104,7 @@ cursors will have the SQL comment appended to them.
 
 ```python
 import psycopg2
-from google.cloud.sqlcommenter.psycopg2.extension import CommenterCursorFactory
+from query_doctor_sqlcommenter.psycopg2.extension import CommenterCursorFactory
 
 cursor_factory = CommenterCursorFactory(
     with_db_driver=True,
@@ -142,7 +141,7 @@ The same factory for psycopg 3, whose `execute`, `executemany` and `stream` are 
 
 ```python
 import psycopg
-from google.cloud.sqlcommenter.psycopg.extension import CommenterCursorFactory
+from query_doctor_sqlcommenter.psycopg.extension import CommenterCursorFactory
 
 conn = psycopg.connect(..., cursor_factory=CommenterCursorFactory())
 

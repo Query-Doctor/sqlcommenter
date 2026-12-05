@@ -19,8 +19,8 @@ import sys
 from unittest import TestCase, mock
 
 import psycopg2.extensions
-from google.cloud.sqlcommenter._serialize import _encode
-from google.cloud.sqlcommenter.psycopg2.extension import CommenterCursorFactory
+from query_doctor_sqlcommenter._serialize import _encode
+from query_doctor_sqlcommenter.psycopg2.extension import CommenterCursorFactory
 
 from ..opentelemetry_mock import mock_opentelemetry_context
 
@@ -121,34 +121,34 @@ class FlaskTests(Psycopg2TestCase):
         'method': 'GET',
     }
 
-    @mock.patch('google.cloud.sqlcommenter._cursor.get_framework_info', return_value=flask_info)
+    @mock.patch('query_doctor_sqlcommenter._cursor.get_framework_info', return_value=flask_info)
     def test_all_data(self, get_info):
         self.assertSQL(
             "SELECT 1/*controller='c',framework='flask',method='GET',route='%2F'*/;",
         )
 
-    @mock.patch('google.cloud.sqlcommenter._cursor.get_framework_info', return_value=flask_info)
+    @mock.patch('query_doctor_sqlcommenter._cursor.get_framework_info', return_value=flask_info)
     def test_framework_disabled(self, get_info):
         self.assertSQL(
             "SELECT 1/*controller='c',method='GET',route='%2F'*/;",
             with_framework=False,
         )
 
-    @mock.patch('google.cloud.sqlcommenter._cursor.get_framework_info', return_value=flask_info)
+    @mock.patch('query_doctor_sqlcommenter._cursor.get_framework_info', return_value=flask_info)
     def test_controller_disabled(self, get_info):
         self.assertSQL(
             "SELECT 1/*framework='flask',method='GET',route='%2F'*/;",
             with_controller=False,
         )
 
-    @mock.patch('google.cloud.sqlcommenter._cursor.get_framework_info', return_value=flask_info)
+    @mock.patch('query_doctor_sqlcommenter._cursor.get_framework_info', return_value=flask_info)
     def test_route_disabled(self, get_info):
         self.assertSQL(
             "SELECT 1/*controller='c',framework='flask',method='GET'*/;",
             with_route=False,
         )
 
-    @mock.patch('google.cloud.sqlcommenter._cursor.get_framework_info', return_value=flask_info)
+    @mock.patch('query_doctor_sqlcommenter._cursor.get_framework_info', return_value=flask_info)
     def test_method_disabled(self, get_info):
         self.assertSQL(
             "SELECT 1/*controller='c',framework='flask',route='%2F'*/;",

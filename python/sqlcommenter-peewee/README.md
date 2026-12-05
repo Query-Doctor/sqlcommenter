@@ -53,7 +53,7 @@ This holds in FastAPI's sync endpoints, and in async endpoints that query throug
 
 ```python
 from fastapi import FastAPI
-from google.cloud.sqlcommenter.fastapi import SQLCommenterMiddleware
+from query_doctor_sqlcommenter.fastapi import SQLCommenterMiddleware
 
 app = FastAPI()
 app.add_middleware(SQLCommenterMiddleware)

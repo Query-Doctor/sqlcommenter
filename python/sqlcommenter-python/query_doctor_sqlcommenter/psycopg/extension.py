@@ -1,7 +1,7 @@
 import inspect
 
 import psycopg
-from google.cloud.sqlcommenter._cursor import CursorTagger
+from query_doctor_sqlcommenter._cursor import CursorTagger
 from psycopg import sql as psycopg_sql
 
 _DRIVER_INFO = dict(

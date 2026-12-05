@@ -1,4 +1,4 @@
-from google.cloud.sqlcommenter._serialize import (
+from query_doctor_sqlcommenter._serialize import (
     already_has_trailing_comment,
     append_comment,
     serialize_tags,

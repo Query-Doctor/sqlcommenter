@@ -16,7 +16,7 @@ from sqlcommenter_sqlalchemy._request import request_tags
 
 from .test_postgres import PG, call_site, read_tags, recorded
 
-pytest.importorskip("google.cloud.sqlcommenter")
+pytest.importorskip("query_doctor_sqlcommenter")
 needs_pg = pytest.mark.skipif(not PG, reason="SQLCOMMENTER_PG is not set")
 HERE = os.path.abspath(__file__)
 
@@ -63,7 +63,7 @@ def test_a_fastapi_endpoint_sends_its_route_controller_and_method():
     pytest.importorskip("fastapi")
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from google.cloud.sqlcommenter.fastapi import SQLCommenterMiddleware
+    from query_doctor_sqlcommenter.fastapi import SQLCommenterMiddleware
 
     engine = instrument(sa.create_engine(f"postgresql+psycopg://{PG}"))
     async_engine = instrument(create_async_engine(f"postgresql+asyncpg://{PG}"))

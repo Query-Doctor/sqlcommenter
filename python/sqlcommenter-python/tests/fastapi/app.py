@@ -2,7 +2,7 @@ from typing import Optional
 
 from fastapi import FastAPI, status
 from fastapi.responses import JSONResponse
-from google.cloud.sqlcommenter.fastapi import (
+from query_doctor_sqlcommenter.fastapi import (
     SQLCommenterMiddleware, get_fastapi_info,
 )
 from starlette.applications import Starlette

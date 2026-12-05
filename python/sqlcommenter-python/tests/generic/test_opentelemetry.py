@@ -17,7 +17,7 @@
 from importlib.util import find_spec
 from unittest import TestCase, mock, skipIf
 
-from google.cloud.sqlcommenter.opentelemetry import get_opentelemetry_values
+from query_doctor_sqlcommenter.opentelemetry import get_opentelemetry_values
 
 from ..opentelemetry_mock import mock_opentelemetry_context
 
@@ -25,7 +25,7 @@ from ..opentelemetry_mock import mock_opentelemetry_context
 @skipIf(find_spec("opentelemetry") is None, "opentelemetry is not installed")
 class OpenTelemetryTests(TestCase):
     def test_not_installed(self):
-        with mock.patch("google.cloud.sqlcommenter.opentelemetry.propagator", new=None):
+        with mock.patch("query_doctor_sqlcommenter.opentelemetry.propagator", new=None):
             with self.assertRaisesRegex(ImportError, "OpenTelemetry is not installed"):
                 get_opentelemetry_values()
 

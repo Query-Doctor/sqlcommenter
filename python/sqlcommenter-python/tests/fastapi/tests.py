@@ -18,7 +18,7 @@ import json
 
 import fastapi
 import pytest
-from google.cloud.sqlcommenter.fastapi import get_fastapi_info
+from query_doctor_sqlcommenter.fastapi import get_fastapi_info
 from starlette.testclient import TestClient
 
 from .app import app

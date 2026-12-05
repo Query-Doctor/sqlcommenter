@@ -24,8 +24,8 @@ from django.db import connection, connections
 from django.http import HttpRequest
 from django.test import TestCase, TransactionTestCase, override_settings
 from django.urls import resolve, reverse
-from google.cloud.sqlcommenter._serialize import _encode
-from google.cloud.sqlcommenter.django.middleware import (
+from query_doctor_sqlcommenter._serialize import _encode
+from query_doctor_sqlcommenter.django.middleware import (
     QueryWrapper, SqlCommenter,
 )
 

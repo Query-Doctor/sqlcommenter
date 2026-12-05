@@ -41,9 +41,9 @@ DATABASES = {
     'other': _database('other'),
 }
 
-INSTALLED_APPS = ['google.cloud.sqlcommenter.django', 'tests.django']
+INSTALLED_APPS = ['query_doctor_sqlcommenter.django', 'tests.django']
 
-MIDDLEWARE = ['google.cloud.sqlcommenter.django.middleware.SqlCommenter']
+MIDDLEWARE = ['query_doctor_sqlcommenter.django.middleware.SqlCommenter']
 
 ROOT_URLCONF = 'tests.django.urls'
 

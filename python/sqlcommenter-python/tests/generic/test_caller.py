@@ -6,8 +6,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
-from google.cloud.sqlcommenter import _caller
-from google.cloud.sqlcommenter._caller import caller_from_frames, find_caller
+from query_doctor_sqlcommenter import _caller
+from query_doctor_sqlcommenter._caller import caller_from_frames, find_caller
 
 HERE = os.path.abspath(__file__)
 
