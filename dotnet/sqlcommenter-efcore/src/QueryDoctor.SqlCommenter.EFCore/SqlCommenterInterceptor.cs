@@ -172,9 +172,6 @@ public class SqlCommenterInterceptor : DbCommandInterceptor, IDbConnectionInterc
         if (!_options.Enabled)
             return;
 
-        if (EndsWithComment(command.CommandText))
-            return;
-
         try
         {
             var tagInfo = GetTagInfo(command);
@@ -183,7 +180,7 @@ public class SqlCommenterInterceptor : DbCommandInterceptor, IDbConnectionInterc
                 var comment = tagInfo.ToSqlComment(_options.IncludeFrameworkVersion);
                 if (!string.IsNullOrEmpty(comment))
                 {
-                    command.CommandText = Append(command.CommandText, comment);
+                    command.CommandText = Statements.Append(command.CommandText, comment);
                 }
             }
         }
@@ -191,25 +188,6 @@ public class SqlCommenterInterceptor : DbCommandInterceptor, IDbConnectionInterc
         {
             // Never fail a query due to tagging errors
         }
-    }
-
-    /// <summary>
-    /// Readers take only the last comment, so ours would hide one already at the end. A comment
-    /// elsewhere, such as an optimizer hint or a TagWith line, is not tags and stays.
-    /// </summary>
-    private static bool EndsWithComment(string sql)
-    {
-        var end = sql.TrimEnd();
-        if (end.EndsWith(';')) end = end[..^1].TrimEnd();
-        return end.EndsWith("*/", StringComparison.Ordinal);
-    }
-
-    /// <summary>Keeps a trailing <c>;</c> last: Postgres records a statement without a comment that follows it.</summary>
-    private static string Append(string sql, string comment)
-    {
-        var end = sql.TrimEnd();
-        if (!end.EndsWith(';')) return $"{sql} {comment}";
-        return $"{end[..^1].TrimEnd()} {comment};";
     }
 
     private QueryTagInfo? GetTagInfo(DbCommand command)
