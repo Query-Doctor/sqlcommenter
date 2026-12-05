@@ -51,10 +51,39 @@ class RequestKeysTest < ActionDispatch::IntegrationTest
 
   def test_one_call_site_reached_from_two_routes_sends_each_route
     get "/posts/1"
-    assert_equal "/posts/:id(.:format)", read_tags(recorded(POST_BY_ID))["route"]
+    assert_title_of(read_tags(recorded(POST_BY_ID)), "/posts/:id(.:format)")
     reset_statements
     get "/authors/1/posts/1"
-    assert_equal "/authors/:author_id/posts/:id(.:format)", read_tags(recorded(POST_BY_ID))["route"]
+    assert_title_of(read_tags(recorded(POST_BY_ID)), "/authors/:author_id/posts/:id(.:format)")
+  end
+
+  def test_concurrent_requests_on_two_routes_each_send_their_own_route
+    routes = { "/posts/1" => "/posts/:id(.:format)", "/authors/1/posts/2" => "/authors/:author_id/posts/:id(.:format)" }
+    # Rails 8 loads the routes on the first request, and two first requests at once race to do it.
+    get "/posts/3"
+    barrier = Concurrent::CyclicBarrier.new(routes.size)
+    # Each action waits until every request has started its own, so each statement is sent
+    # while the other request is open.
+    Rendezvous.hook = -> { raise "the other request never arrived" unless barrier.wait(5) }
+    threads = nil
+    sent = DriverSpy.record do
+      threads = routes.to_h do |path, route|
+        thread = Thread.new do
+          status, _headers, body = Rails.application.call(Rack::MockRequest.env_for(path))
+          body.close
+          status
+        end
+        [thread, route]
+      end
+      assert_equal [200, 200], threads.keys.map(&:value)
+    end
+    threads.each do |thread, route|
+      statements = sent.select { |statement| statement.thread == thread && statement.sql.match?(POST_BY_ID) }
+      assert_equal 1, statements.size, statements.inspect
+      assert_title_of(read_tags(statements.first.sql), route)
+    end
+  ensure
+    Rendezvous.hook = nil
   end
 
   def test_each_route_prepares_its_statement_once_and_reuses_it
@@ -73,8 +102,17 @@ class RequestKeysTest < ActionDispatch::IntegrationTest
   def test_a_statement_after_the_request_has_no_request_keys
     get "/posts/1"
     connection.select_value("SELECT 1 AS after_the_request")
+    line = __LINE__ - 1
     tags = read_tags(recorded("after_the_request"))
     assert_equal [], tags.keys & SqlcommenterRails::RequestTags::KEYS, tags.inspect
-    assert_equal File.expand_path(__FILE__), call_site(tags["file"]).first
+    assert_equal [File.expand_path(__FILE__), line], call_site(tags["file"])
+    assert_equal expected_func_name("RequestKeysTest.test_a_statement_after_the_request_has_no_request_keys"), tags["func_name"]
+  end
+
+  def assert_title_of(tags, route)
+    assert_equal({ "action" => "show", "controller" => "posts", "method" => "GET", "route" => route },
+                 tags.slice("action", "controller", "method", "route"))
+    assert_equal [REPORT, line_of(REPORT, "Post.find")], call_site(tags["file"])
+    assert_equal expected_func_name("Report.title_of"), tags["func_name"]
   end
 end
