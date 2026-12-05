@@ -59,7 +59,9 @@ SELECT "catalog_author"."id", "catalog_author"."name" FROM "catalog_author" WHER
   own, such as `manage.py migrate` or the session save after a view returns, has no `file`. A
   lazy-loaded relation names the line that touched it.
 - `func_name` is the qualified name of the function holding that frame, or its bare name before
-  Python 3.11. Omitted at module level, in lambdas, and in comprehensions before Python 3.12.
+  Python 3.11. A lambda, comprehension or generator expression is named after the function that
+  holds it, so a query in a `transaction.on_commit` lambda names the function that registered it.
+  Omitted at module level, and in a lambda or comprehension before Python 3.11.
 - Outside a request (management commands, Celery tasks, scripts that call `django.setup()`) the
   query carries `file`, `func_name` and `framework`, but no `controller`, `route` or `method`.
 - The async ORM (`await Book.objects.aget(...)`) names the line that awaited it. `async for`

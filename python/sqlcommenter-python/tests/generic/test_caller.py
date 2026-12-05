@@ -113,6 +113,36 @@ def test_func_name_is_the_qualified_name_of_the_calling_function():
     assert Repo().load().func_name == expected
 
 
+@pytest.mark.skipif(sys.version_info < (3, 11), reason="code objects carry a qualified name from 3.11")
+def test_a_lambda_or_generator_expression_is_named_after_the_function_that_holds_it():
+    class Repo:
+        def load(self):
+            return (lambda: find_caller())()
+
+        def load_all(self):
+            return next(find_caller() for _ in range(1))
+
+        def load_in_a_comprehension_in_a_lambda(self):
+            return (lambda: [find_caller() for _ in range(1)][0])()
+
+    prefix = "test_a_lambda_or_generator_expression_is_named_after_the_function_that_holds_it.<locals>.Repo"
+    assert Repo().load().func_name == f"{prefix}.load"
+    assert Repo().load_all().func_name == f"{prefix}.load_all"
+    assert Repo().load_in_a_comprehension_in_a_lambda().func_name == f"{prefix}.load_in_a_comprehension_in_a_lambda"
+
+
+@pytest.mark.skipif(sys.version_info >= (3, 11), reason="3.11 and later name the holder")
+def test_a_lambda_has_no_func_name_before_3_11():
+    # Before 3.11 a code object knows only `<lambda>`, not the function that holds it.
+    assert (lambda: find_caller())().func_name is None
+
+
+def test_a_lambda_at_module_level_has_no_func_name():
+    namespace = {"find_caller": find_caller}
+    exec(compile("caller = (lambda: find_caller())()\n", "/app/src/script.py", "exec"), namespace)
+    assert namespace["caller"].func_name is None
+
+
 def test_module_level_code_has_no_func_name():
     namespace = {"find_caller": find_caller}
     exec(compile("caller = find_caller()\n", "/app/src/script.py", "exec"), namespace)
