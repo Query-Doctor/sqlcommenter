@@ -218,8 +218,8 @@ pg.describeOnPostgres("Sequelize on Postgres", function () {
             await placeOrder(db, 1);
 
             const tags = await storedTags("INSERT INTO \"sqlc_seq_orders\"%");
-            // The transaction callback is an anonymous arrow, so there is no name to send.
-            expectSite(tags, ORDERS, "placeOrder", { func: null });
+            // SPEC.md 2.2: a closure is named after the function that holds it.
+            expectSite(tags, ORDERS, "placeOrder");
 
             const begin = await storedTags("START TRANSACTION%");
             expectSite(begin, ORDERS, "placeOrderBegin", { func: "placeOrder" });
@@ -239,7 +239,7 @@ pg.describeOnPostgres("Sequelize on Postgres", function () {
             await placeOrderWithSavepoint(db, 1);
 
             const tags = await storedTags("INSERT INTO \"sqlc_seq_orders\"%");
-            expectSite(tags, ORDERS, "placeOrderWithSavepoint", { func: null });
+            expectSite(tags, ORDERS, "placeOrderWithSavepoint");
         });
 
         it("sends no func_name for a callback another function passes to the transaction", async () => {

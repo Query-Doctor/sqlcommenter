@@ -61,8 +61,12 @@ only through `await`, so:
   stack, and the app function that awaited it is named instead. A route handler whose result
   only a framework awaits names the app code below the framework, or gets no `file` when there
   is none;
-- a query inside a `sequelize.transaction(async (t) => ...)` callback gets the callback's line
-  and no `func_name`, since the arrow has no name;
+- a query inside a `sequelize.transaction(async (t) => ...)` callback gets the callback's line,
+  and the `func_name` of the function that called `sequelize.transaction`, which holds the
+  arrow. That name is sent only when the arrow is written on the line of that call: a callback
+  written in one function and passed to another that opens the transaction gets no `func_name`.
+  In code minified onto one line, the name can be that of a function that runs the callback
+  rather than the one that wrote it;
 - `START TRANSACTION` and `COMMIT` are named after the line that awaited the transaction.
 
 A path to a file that exists is sent as it is. A path to no file, as the source maps of a

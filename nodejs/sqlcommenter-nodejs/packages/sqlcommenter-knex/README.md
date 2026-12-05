@@ -58,8 +58,13 @@ through `await`, so:
 - a function that returns a query without awaiting it (`return knex('orders')`) is not on the
   stack; the app function that awaited it is named instead. A route handler whose result only a
   framework awaits names the app code below the framework, or gets no `file` when there is none;
-- a query inside a `knex.transaction(async (trx) => ...)` callback gets the callback's line and
-  no `func_name`, since the arrow has no name;
+- a query inside a `knex.transaction(async (trx) => ...)` callback gets the callback's line, and
+  the `func_name` of the function that called `knex.transaction`, which holds the arrow. That
+  name is sent only when the arrow is written on the line of that call: a callback written in one
+  function and passed to another that opens the transaction gets no `func_name`, and so does one
+  in a transaction opened before the process sent its first statement. In code minified onto one
+  line, the name can be that of a function that runs the callback rather than the one that wrote
+  it;
 - `BEGIN` is named after the line that awaited the transaction; `COMMIT` has no app frame on
   its stack and gets no `file`.
 

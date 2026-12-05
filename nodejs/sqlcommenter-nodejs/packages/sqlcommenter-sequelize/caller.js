@@ -1,6 +1,7 @@
 // Finds the app code that sent a query. Ported from the typeorm package's
-// src/index.ts, which the drizzle and mikroorm packages share by copy, with one
-// change: traceCaller raises Error.stackTraceLimit while it captures, see below.
+// src/index.ts, which the drizzle and mikroorm packages share by copy, with two
+// changes: traceCaller raises Error.stackTraceLimit while it captures, and a
+// closure is named after the function that holds it; see below.
 
 const { resolveFilePath } = require('./path');
 
@@ -59,36 +60,68 @@ function extractSymbol(frame) {
 const STACK_TRACE_LIMIT = 32;
 
 // Formatting a stack is the expensive step: under `--enable-source-maps`, Node maps every frame
-// through its source map. The raw call sites V8 captures are unmapped and cheap to read, and one
-// raw stack always formats to the same text, so the caller is resolved once per distinct raw
-// stack and served from this cache after that.
+// through its source map. One raw stack always formats to the same text, so the caller is
+// resolved once per distinct raw stack and served from this cache after that.
 const CALLER_CACHE_MAX = 5000;
 const callerCache = new Map();
 const returnCallSites = (_error, callSites) => callSites;
 
 /**
- * Keys the cache by every raw frame above `traceCaller`. That covers every frame the formatted
- * stack in `traceCaller` holds (it spends one slot on `traceCaller` itself), so two calls with the
- * same key always select the same frame and format it identically. Stopping at the first frame
- * outside `node_modules` would not be safe: in a bundled app that frame can be this library's own
- * code, shared by every caller.
+ * The raw frames above `below`, read from the call sites V8 captures, which are unmapped and
+ * cheap to read. They cover every frame the formatted stack in `traceCaller` holds (it spends one
+ * slot on `traceCaller` itself), in the same order, so frame `i` here is line `i` there.
  *
- * @return {string|undefined}
+ * @param {Function} below
+ * @return {Array<Object>|undefined}
  */
-function rawStackKey() {
+function captureFrames(below) {
     const previous = Error.prepareStackTrace;
     Error.prepareStackTrace = returnCallSites;
     try {
         const holder = {};
-        Error.captureStackTrace(holder, traceCaller);
+        Error.captureStackTrace(holder, below);
         // `stack` is formatted lazily, on first read, so it has to be read before the formatter is restored.
         const callSites = holder.stack;
         if (!Array.isArray(callSites)) {
             return;
         }
-        return callSites.map(String).join('\n');
+        return callSites.map((callSite) => ({
+            text: String(callSite),
+            file: callSite.getFileName(),
+            line: callSite.getLineNumber(),
+            column: callSite.getColumnNumber(),
+            // Where the function running in this frame starts.
+            startLine: callSite.getEnclosingLineNumber(),
+            startColumn: callSite.getEnclosingColumnNumber(),
+        }));
     } finally {
         Error.prepareStackTrace = previous;
+    }
+}
+
+/**
+ * Names a closure after the function that holds it (SPEC.md 2.2), since V8 gives an arrow
+ * passed as an argument no name. The holder is the first frame below the closure, in the same
+ * file, whose call sits on the line where the closure starts and before it: that call is the one
+ * the closure was written into, as in `sequelize.transaction(async (t) => ...)`. When that frame is
+ * a closure too, its own holder is looked for the same way. With no such frame, there is no name.
+ *
+ * @param {Array<Object>} frames
+ * @param {number} index - The closure's frame.
+ * @return {string|undefined}
+ */
+function holderSymbol(frames, index) {
+    let closure = frames[index];
+    for (let i = index + 1; i < frames.length; i++) {
+        const frame = frames[i];
+        if (frame.file !== closure.file || frame.line !== closure.startLine || !(frame.column <= closure.startColumn)) {
+            continue;
+        }
+        const symbol = extractSymbol(`    at ${frame.text}`);
+        if (symbol) {
+            return symbol;
+        }
+        closure = frame;
     }
 }
 
@@ -106,11 +139,15 @@ function traceCaller() {
         Error.stackTraceLimit = STACK_TRACE_LIMIT;
     }
     try {
-        const key = rawStackKey();
+        const frames = captureFrames(traceCaller);
+        // One set of raw frames always selects and formats the same caller, so it keys the cache.
+        // Stopping at the first frame outside `node_modules` would not be safe: in a bundled app
+        // that frame can be this library's own code, shared by every caller.
+        const key = frames && frames.map((frame) => frame.text).join('\n');
         if (key !== undefined && callerCache.has(key)) {
             return callerCache.get(key);
         }
-        const caller = callerFromStack(new Error().stack);
+        const caller = callerFromStack(new Error().stack, frames);
         if (key !== undefined) {
             if (callerCache.size >= CALLER_CACHE_MAX) {
                 callerCache.clear();
@@ -131,23 +168,27 @@ function _resetCallerCache() {
 /**
  * @internal Exported for testing only.
  * `stack` is an Error built in `traceCaller`, so its second line is `traceCaller`'s own frame.
+ * `frames` are the same frames raw, from `captureFrames`.
  *
  * @param {string|undefined} stack
+ * @param {Array<Object>} [frames]
  * @return {{file: string, symbol: (string|undefined)}|undefined}
  */
-function callerFromStack(stack) {
+function callerFromStack(stack, frames) {
     if (!stack) {
         return;
     }
     // skip 1 line for `Error:`, 1 line for the caller of the current function
     const stackLines = stack.split('\n').slice(2);
-    const methodCaller = stackLines.find(isValidCaller);
-    if (!methodCaller) {
+    const index = stackLines.findIndex(isValidCaller);
+    if (index < 0) {
         return;
     }
+    const methodCaller = stackLines[index];
     const match = methodCaller.match(filepathRegex);
     if (match) {
-        return { file: resolveFilePath(match[1]), symbol: extractSymbol(methodCaller) };
+        const symbol = extractSymbol(methodCaller) || (frames && holderSymbol(frames, index));
+        return { file: resolveFilePath(match[1]), symbol };
     }
 }
 

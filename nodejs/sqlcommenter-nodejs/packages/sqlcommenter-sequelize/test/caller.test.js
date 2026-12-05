@@ -52,6 +52,31 @@ describe("Caller selection", () => {
     });
 });
 
+describe("Closure naming", () => {
+    beforeEach(() => _resetCallerCache());
+
+    function listAll() {
+        return [1].map(() => traceCaller())[0];
+    }
+
+    function makeReader() {
+        return () => traceCaller();
+    }
+
+    function runReader(read) {
+        return read();
+    }
+
+    it("names a closure after the function whose call it is written into", () => {
+        expect(listAll().symbol).to.equal("listAll");
+    });
+
+    it("sends no name for a closure run by a function that does not hold it", () => {
+        const read = makeReader();
+        expect(runReader(read).symbol).to.equal(undefined);
+    });
+});
+
 describe("Stack depth", () => {
     let limit;
     beforeEach(() => {

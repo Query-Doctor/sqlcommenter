@@ -15,7 +15,7 @@
 const {hasTrailingComment, appendComment, serializeKeyOrValue} = require('./util');
 const provider = require('./provider');
 const hook = require('./hooks');
-const {traceCaller} = require('./caller');
+const {traceCaller, withOpener} = require('./caller');
 
 const defaultFields = {
     'method': true,
@@ -77,6 +77,8 @@ exports.wrapMainKnex = (Knex, include={}, options={}) => {
     // Please don't change this prototype from an explicit function
     // to use arrow functions lest we'll get bugs with not resolving "this".
     Knex.Client.prototype.query = function(conn, obj) {
+
+        wrapTransaction(this);
 
         // If Knex.VERSION() is available, that means they are using a version of knex.js < 0.16.1
         // because as per https://github.com/tgriesser/knex/blob/master/CHANGELOG.md#0161---28-nov-2018
@@ -148,6 +150,27 @@ exports.wrapMainKnex = (Knex, include={}, options={}) => {
     // Finally mark the object as having already been wrapped.
     Knex.___alreadySQLCommenterWrapped___ = true;
 }
+
+const transactionWrapped = Symbol('sqlcommenter transaction wrapped');
+
+/**
+ * Wraps the `transaction` method of `client`'s dialect, once, so that a transaction callback's
+ * queries name the function holding the callback (see withOpener). Each dialect defines its own
+ * `transaction`, so the one wrapped is the one `client` reaches, found from the first statement
+ * the dialect sends. A transaction opened before any statement was sent is not named this way.
+ */
+const wrapTransaction = (client) => {
+    let owner = client;
+    while (owner && !Object.prototype.hasOwnProperty.call(owner, 'transaction'))
+        owner = Object.getPrototypeOf(owner);
+    if (!owner || Object.prototype.hasOwnProperty.call(owner, transactionWrapped))
+        return;
+    const transaction = owner.transaction;
+    owner.transaction = function(...args) {
+        return withOpener(() => transaction.apply(this, args));
+    };
+    owner[transactionWrapped] = true;
+};
 
 const resolveKnexVersion = () => {
 
