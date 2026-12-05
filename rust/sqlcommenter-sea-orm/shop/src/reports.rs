@@ -46,3 +46,11 @@ pub async fn order_owners(db: &DatabaseConnection) -> Result<Vec<String>, DbErr>
 pub async fn find_customer(db: &DatabaseConnection, id: i32) -> Result<Option<user::Model>, DbErr> {
     user::Entity::find_by_id(id).one(tag!(db)).await
 }
+
+pub async fn count_named_users(db: &DatabaseConnection) -> Result<u64, DbErr> {
+    use sea_orm::{ColumnTrait, PaginatorTrait, QueryFilter};
+    user::Entity::find()
+        .filter(user::Column::Name.is_not_null())
+        .count(tag!(db))
+        .await
+}
