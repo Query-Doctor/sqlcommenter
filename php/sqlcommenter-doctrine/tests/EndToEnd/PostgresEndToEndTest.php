@@ -3,6 +3,8 @@
 namespace QueryDoctor\SqlCommenter\Doctrine\Tests\EndToEnd;
 
 use Composer\InstalledVersions;
+use Fiber;
+use Generator;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\DBAL\Configuration as DbalConfiguration;
@@ -18,6 +20,7 @@ use PHPUnit\Framework\TestCase;
 use QueryDoctor\SqlCommenter\Doctrine\Comments;
 use QueryDoctor\SqlCommenter\Doctrine\Middleware;
 use ReflectionClass;
+use ReflectionMethod;
 use Symfony\Component\VarExporter\LazyGhostTrait;
 
 /**
@@ -284,7 +287,9 @@ final class PostgresEndToEndTest extends TestCase
 
         $text = self::recorded('FROM sqlc_customer t0 WHERE t0.id =');
         fwrite(STDERR, "\nlazy load ({$mode}) stored: {$text}\n");
-        $this->assertSame([__FILE__, $line], self::callSite(self::readTags($text)['file']));
+        $tags = self::readTags($text);
+        $this->assertSame([__FILE__, $line], self::callSite($tags['file']));
+        $this->assertSame('PostgresEndToEndTest.testALazyLoadTagsTheLineThatTouchedTheAssociation', $tags['func_name']);
     }
 
     public function testALazyCollectionTagsTheLineThatTouchedIt(): void
@@ -293,7 +298,45 @@ final class PostgresEndToEndTest extends TestCase
         $line = __LINE__ + 1;
         $this->assertCount(1, $customer->getPurchases());
 
-        $this->assertSame([__FILE__, $line], self::callSite(self::readTags(self::recorded('FROM sqlc_purchase t0 WHERE t0.customer_id ='))['file']));
+        $tags = self::readTags(self::recorded('FROM sqlc_purchase t0 WHERE t0.customer_id ='));
+        $this->assertSame([__FILE__, $line], self::callSite($tags['file']));
+        $this->assertSame('PostgresEndToEndTest.testALazyCollectionTagsTheLineThatTouchedIt', $tags['func_name']);
+    }
+
+    // PHP runs one thread per request. Generators and fibers are where its code stops and
+    // resumes, so they stand in for the awaits and threads of other runtimes.
+    public function testAQueryAfterAGeneratorResumesNamesTheGenerator(): void
+    {
+        foreach (self::namesAfterAYield() as $_) {
+        }
+
+        $tags = self::readTags(self::recorded('m_generator'));
+        $line = (new ReflectionMethod(self::class, 'namesAfterAYield'))->getStartLine() + 3;
+        $this->assertSame([__FILE__, $line], self::callSite($tags['file']));
+        $this->assertSame('PostgresEndToEndTest.namesAfterAYield', $tags['func_name']);
+    }
+
+    private static function namesAfterAYield(): Generator
+    {
+        yield 0;
+        yield self::$connection->fetchFirstColumn('SELECT name AS m_generator FROM sqlc_customer');
+    }
+
+    public function testAQueryInAResumedFiberNamesTheMethodHoldingIt(): void
+    {
+        $line = null;
+        $fiber = new Fiber(function () use (&$line): void {
+            Fiber::suspend();
+            $line = __LINE__ + 1;
+            self::$connection->fetchOne('SELECT 1 AS m_fiber');
+        });
+        $fiber->start();
+        $this->assertTrue($fiber->isSuspended());
+        $fiber->resume();
+
+        $tags = self::readTags(self::recorded('m_fiber'));
+        $this->assertSame([__FILE__, $line], self::callSite($tags['file']));
+        $this->assertSame('PostgresEndToEndTest.testAQueryInAResumedFiberNamesTheMethodHoldingIt', $tags['func_name']);
     }
 
     public function testANativeQueryThroughTheOrmTagsItsCallSite(): void
