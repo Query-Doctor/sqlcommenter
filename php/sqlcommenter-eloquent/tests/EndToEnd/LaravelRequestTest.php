@@ -13,10 +13,12 @@ use ReflectionMethod;
  * statement a request sends names the route's pattern and the request's method.
  *
  * Needs a Postgres with pg_stat_statements loaded, named in SQLCOMMENTER_PG as
- * `user:password@host:port/db`; without it these tests are skipped.
+ * `user:password@host:port/db`; without it these tests are skipped,
+ * or fail when SQLCOMMENTER_REQUIRE_PG is set.
  */
 final class LaravelRequestTest extends TestCase
 {
+    use NeedsPostgres;
     use ReadsTags;
 
     private static bool $tablesCreated = false;
@@ -24,7 +26,7 @@ final class LaravelRequestTest extends TestCase
     protected function setUp(): void
     {
         if (!getenv('SQLCOMMENTER_PG')) {
-            $this->markTestSkipped('SQLCOMMENTER_PG is not set');
+            $this->skipWithoutPostgres();
         }
         parent::setUp();
         if (!self::$tablesCreated) {

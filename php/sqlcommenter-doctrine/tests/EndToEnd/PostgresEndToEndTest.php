@@ -37,12 +37,14 @@ use Symfony\Component\VarExporter\LazyGhostTrait;
  * End to end: the comment reaches Postgres and Query Doctor reads the call site from it.
  *
  * Needs a Postgres with pg_stat_statements loaded. Set SQLCOMMENTER_PG to
- * `user:password@host:port/db`; without it these tests are skipped. Set
+ * `user:password@host:port/db`; without it these tests are skipped,
+ * or fail when SQLCOMMENTER_REQUIRE_PG is set. Set
  * SQLCOMMENTER_LAZY_MODES to the lazy-loading modes the installed ORM must offer
  * (`generated`, `ghost`, `native`), so a dependency change can't drop one unnoticed.
  */
 final class PostgresEndToEndTest extends TestCase
 {
+    use NeedsPostgres;
     use ReadsTags;
 
     private static ?Connection $connection = null;
@@ -75,7 +77,7 @@ final class PostgresEndToEndTest extends TestCase
     protected function setUp(): void
     {
         if (self::$connection === null) {
-            $this->markTestSkipped('SQLCOMMENTER_PG is not set');
+            $this->skipWithoutPostgres();
         }
         // pg_stat_statements keeps one text per queryid, and comments don't change the
         // queryid, so without a reset an earlier test's text could stand in for this one's.
