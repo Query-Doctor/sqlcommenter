@@ -7,6 +7,13 @@ use Fiber;
 use Generator;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
+use Doctrine\DBAL\Driver as DbalDriver;
+use Doctrine\DBAL\Driver\Connection as DriverConnection;
+use Doctrine\DBAL\Driver\Middleware as DriverMiddleware;
+use Doctrine\DBAL\Driver\Middleware\AbstractConnectionMiddleware;
+use Doctrine\DBAL\Driver\Middleware\AbstractDriverMiddleware;
+use Doctrine\DBAL\Driver\Result;
+use Doctrine\DBAL\Driver\Statement;
 use Doctrine\DBAL\Configuration as DbalConfiguration;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
@@ -17,10 +24,13 @@ use Doctrine\ORM\Mapping\Driver\AttributeDriver;
 use Doctrine\ORM\Query\ResultSetMapping;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Psr\Cache\CacheItemPoolInterface;
 use QueryDoctor\SqlCommenter\Doctrine\Comments;
 use QueryDoctor\SqlCommenter\Doctrine\Middleware;
 use ReflectionClass;
 use ReflectionMethod;
+use SensitiveParameter;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\VarExporter\LazyGhostTrait;
 
 /**
@@ -36,6 +46,7 @@ final class PostgresEndToEndTest extends TestCase
     use ReadsTags;
 
     private static ?Connection $connection = null;
+    private static array $params = [];
 
     public static function setUpBeforeClass(): void
     {
@@ -44,16 +55,15 @@ final class PostgresEndToEndTest extends TestCase
             return;
         }
         $url = parse_url('pgsql://' . $target);
-        $config = new DbalConfiguration();
-        $config->setMiddlewares([new Middleware()]);
-        self::$connection = DriverManager::getConnection([
+        self::$params = [
             'driver' => 'pdo_pgsql',
             'host' => $url['host'],
             'port' => $url['port'] ?? 5432,
             'dbname' => ltrim($url['path'], '/'),
             'user' => urldecode($url['user']),
             'password' => urldecode($url['pass'] ?? ''),
-        ], $config);
+        ];
+        self::$connection = self::connect(self::$params);
         $db = self::$connection;
         $db->executeStatement('DROP TABLE IF EXISTS sqlc_purchase, sqlc_customer');
         $db->executeStatement('CREATE TABLE sqlc_customer (id int PRIMARY KEY, name text NOT NULL)');
@@ -70,6 +80,21 @@ final class PostgresEndToEndTest extends TestCase
         // pg_stat_statements keeps one text per queryid, and comments don't change the
         // queryid, so without a reset an earlier test's text could stand in for this one's.
         self::$connection->executeQuery('SELECT pg_stat_statements_reset()');
+    }
+
+    private static function connect(array $params, array $innerMiddlewares = []): Connection
+    {
+        $config = new DbalConfiguration();
+        // DBAL wraps the driver in list order, so a middleware listed first sees what ours sends.
+        $config->setMiddlewares([...$innerMiddlewares, new Middleware()]);
+        return DriverManager::getConnection($params, $config);
+    }
+
+    /** @return array{Connection, RecordingMiddleware} */
+    private static function recordingConnection(): array
+    {
+        $recorder = new RecordingMiddleware();
+        return [self::connect(self::$params, [$recorder]), $recorder];
     }
 
     private static function ormMajor(): int
@@ -100,9 +125,12 @@ final class PostgresEndToEndTest extends TestCase
         }
     }
 
-    private static function entityManager(string $lazyMode = ''): EntityManager
+    private static function entityManager(string $lazyMode = '', ?Connection $connection = null, ?CacheItemPoolInterface $queryCache = null): EntityManager
     {
         $config = new Configuration();
+        if ($queryCache !== null) {
+            $config->setQueryCache($queryCache);
+        }
         $config->setMetadataDriverImpl(new AttributeDriver([]));
         // A proxy class can be declared once per process, so each mode generates its own.
         $config->setProxyDir(sys_get_temp_dir() . '/sqlc-doctrine-proxies/' . ($lazyMode ?: 'default'));
@@ -114,7 +142,7 @@ final class PostgresEndToEndTest extends TestCase
         if (self::ormMajor() >= 3 && PHP_VERSION_ID >= 80400) {
             $config->enableNativeLazyObjects($lazyMode !== 'ghost');
         }
-        return new EntityManager(self::$connection, $config);
+        return new EntityManager($connection ?? self::$connection, $config);
     }
 
     private static function recorded(string $like): string
@@ -339,6 +367,83 @@ final class PostgresEndToEndTest extends TestCase
         $this->assertSame('PostgresEndToEndTest.testAQueryInAResumedFiberNamesTheMethodHoldingIt', $tags['func_name']);
     }
 
+    public function testTheSameSqlFromTwoCallSitesSendsEachItsOwnTags(): void
+    {
+        [$db, $recorder] = self::recordingConnection();
+        $first = __LINE__ + 1;
+        $db->fetchOne('SELECT 1 AS m_two_sites');
+        $second = __LINE__ + 1;
+        $db->fetchOne('SELECT 1 AS m_two_sites');
+
+        $this->assertCount(2, $recorder->sent);
+        $this->assertSame([__FILE__, $first], self::callSite(self::readTags($recorder->sent[0])['file']));
+        $this->assertSame([__FILE__, $second], self::callSite(self::readTags($recorder->sent[1])['file']));
+        $this->assertSame('PostgresEndToEndTest.testTheSameSqlFromTwoCallSitesSendsEachItsOwnTags', self::readTags($recorder->sent[1])['func_name']);
+        // pg_stat_statements keeps the first text it records for a statement (SPEC.md 3), so
+        // the second call site's tags reach Postgres and are not stored.
+        $this->assertSame([__FILE__, $first], self::callSite(self::readTags(self::recorded('m_two_sites'))['file']));
+    }
+
+    public function testTheQueryCacheDoesNotMixCallSites(): void
+    {
+        // The ORM caches the SQL a DQL string compiles to. The tags are added below it, in the
+        // driver, so a cached compilation goes out with the tags of the line running it.
+        [$db, $recorder] = self::recordingConnection();
+        $cache = new ArrayAdapter();
+        $em = self::entityManager('', $db, $cache);
+        $dql = 'SELECT c.id FROM ' . Customer::class . ' c ORDER BY c.name ASC';
+        $first = __LINE__ + 1;
+        $em->createQuery($dql)->getResult();
+        $second = __LINE__ + 1;
+        $em->createQuery($dql)->getResult();
+
+        $this->assertCount(1, $cache->getValues());
+        $this->assertCount(2, $recorder->sent);
+        $this->assertSame([__FILE__, $first], self::callSite(self::readTags($recorder->sent[0])['file']));
+        $this->assertSame([__FILE__, $second], self::callSite(self::readTags($recorder->sent[1])['file']));
+    }
+
+    public function testAStatementPreparedOnceNamesTheLineThatPreparedIt(): void
+    {
+        // A limit, not a goal: the text, tags included, is fixed when the statement is
+        // prepared, so every execution reports the prepare() line.
+        [$db, $recorder] = self::recordingConnection();
+        $prepared = __LINE__ + 1;
+        $statement = $db->prepare('SELECT ? AS m_prepared');
+        $statement->bindValue(1, 1);
+        $statement->executeQuery();
+        $statement->bindValue(1, 2);
+        $statement->executeQuery();
+
+        $this->assertCount(1, $recorder->sent);
+        $this->assertSame([__FILE__, $prepared], self::callSite(self::readTags($recorder->sent[0])['file']));
+        $this->assertSame([__FILE__, $prepared], self::callSite(self::readTags(self::recorded('m_prepared'))['file']));
+    }
+
+    public function testAPersistentConnectionReusedByTwoCallSitesTagsEach(): void
+    {
+        // A persistent PDO connection is PHP's pool: the next connection in the process with the
+        // same credentials gets the same server session back.
+        $first = self::connect(self::$params + ['persistent' => true]);
+        $session = $first->fetchOne('SELECT pg_backend_pid()');
+        $firstLine = __LINE__ + 1;
+        $first->fetchOne('SELECT 1 AS m_persistent');
+        $firstTags = self::readTags(self::recorded('m_persistent'));
+        $first->close();
+        self::$connection->executeQuery('SELECT pg_stat_statements_reset()');
+
+        $second = self::connect(self::$params + ['persistent' => true]);
+        $this->assertSame($session, $second->fetchOne('SELECT pg_backend_pid()'));
+        $secondLine = __LINE__ + 1;
+        $second->fetchOne('SELECT 1 AS m_persistent');
+        $secondTags = self::readTags(self::recorded('m_persistent'));
+        $second->close();
+
+        $this->assertSame([__FILE__, $firstLine], self::callSite($firstTags['file']));
+        $this->assertSame([__FILE__, $secondLine], self::callSite($secondTags['file']));
+        $this->assertSame('PostgresEndToEndTest.testAPersistentConnectionReusedByTwoCallSitesTagsEach', $secondTags['func_name']);
+    }
+
     public function testANativeQueryThroughTheOrmTagsItsCallSite(): void
     {
         $rsm = new ResultSetMapping();
@@ -450,5 +555,52 @@ class Purchase
     public function getCustomer(): Customer
     {
         return $this->customer;
+    }
+}
+
+/** Records every statement the driver is handed, after the tagging middleware wrapping it. */
+final class RecordingMiddleware implements DriverMiddleware
+{
+    /** @var list<string> */
+    public array $sent = [];
+
+    public function wrap(DbalDriver $driver): DbalDriver
+    {
+        return new RecordingDriver($driver, $this);
+    }
+}
+
+final class RecordingDriver extends AbstractDriverMiddleware
+{
+    public function __construct(DbalDriver $driver, private readonly RecordingMiddleware $recorder)
+    {
+        parent::__construct($driver);
+    }
+
+    public function connect(
+        #[SensitiveParameter]
+        array $params,
+    ): DriverConnection {
+        return new RecordingConnection(parent::connect($params), $this->recorder);
+    }
+}
+
+final class RecordingConnection extends AbstractConnectionMiddleware
+{
+    public function __construct(DriverConnection $connection, private readonly RecordingMiddleware $recorder)
+    {
+        parent::__construct($connection);
+    }
+
+    public function prepare(string $sql): Statement
+    {
+        $this->recorder->sent[] = $sql;
+        return parent::prepare($sql);
+    }
+
+    public function query(string $sql): Result
+    {
+        $this->recorder->sent[] = $sql;
+        return parent::query($sql);
     }
 }
