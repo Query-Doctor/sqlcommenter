@@ -16,6 +16,7 @@ sqlx = { version = "0.9.1", default-features = false, features = ["postgres", "r
 futures-core = { version = "0.3.32", default-features = false }
 
 [dev-dependencies]
+sqlcommenter-test-support = { path = "../sqlcommenter-test-support" }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 # Real axum and actix-web handlers for the request-key tests.
 sqlcommenter-axum = { path = "../sqlcommenter-axum" }
