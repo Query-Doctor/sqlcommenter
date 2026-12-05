@@ -42,6 +42,7 @@ final class CallerFinder {
       Set.of(
           CallerFinder.class.getName(),
           Comments.class.getName(),
+          DeferredWrites.Listener.class.getName(),
           SqlCommenterStatementInspector.class.getName());
 
   static Optional<Caller> find() {

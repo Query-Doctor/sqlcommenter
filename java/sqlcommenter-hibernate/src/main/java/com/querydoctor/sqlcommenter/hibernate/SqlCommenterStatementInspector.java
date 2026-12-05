@@ -30,7 +30,8 @@ public class SqlCommenterStatementInspector implements StatementInspector {
             (key, value) -> {
               if (!OWN_KEYS.contains(key)) tags.add(Map.entry(key, value));
             });
-    CallerFinder.find()
+    DeferredWrites.current()
+        .or(CallerFinder::find)
         .ifPresent(
             caller -> {
               if (caller.file() != null) tags.add(Map.entry("file", caller.file()));
