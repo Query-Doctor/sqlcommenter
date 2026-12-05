@@ -40,6 +40,24 @@ def call_site(file_tag):
     return first[: match.start()], int(match.group(1))
 
 
+def site(path, marker, expression):
+    """The `file` tag for a call to `expression` on the line of `path` ending in `# site: marker`.
+
+    The column is where `expression` starts, counted from 1; Python before 3.11 has none.
+    """
+    lines = open(path).read().splitlines()
+    [number] = [n for n, text in enumerate(lines, 1) if text.endswith(f"# site: {marker}")]
+    location = f"{path}:{number}"
+    if sys.version_info >= (3, 11):
+        location += f":{lines[number - 1].index(expression) + 1}"
+    return location
+
+
+def qualname(function):
+    """The func_name of a call inside `function`: Python before 3.11 knows only the bare name."""
+    return function.__qualname__ if sys.version_info >= (3, 11) else function.__name__
+
+
 def recorded(engine_url, marker):
     with sa.create_engine(engine_url).connect() as conn:
         rows = conn.exec_driver_sql(
@@ -51,6 +69,14 @@ def recorded(engine_url, marker):
 
 
 SYNC_DRIVERS = ["psycopg2", "psycopg"]
+
+
+def stored_tags(marker):
+    """The tags of the one statement Postgres recorded whose text holds `marker`."""
+    text = recorded(f"postgresql+psycopg2://{PG}", marker)
+    # A doubled %% left in the stored text would break URL decoding.
+    assert "%%" not in text
+    return read_tags(text)
 
 
 @pytest.fixture(autouse=True)
