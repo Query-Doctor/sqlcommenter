@@ -15,3 +15,16 @@ pub async fn load_user(pool: &deadpool_postgres::Pool, id: i32) -> String {
         .expect("query")
         .get(0)
 }
+
+/// A second call site, for a second route in the concurrent-request tests.
+pub async fn shout_user(pool: &deadpool_postgres::Pool, id: i32) -> String {
+    let client = pool.get().await.expect("pooled connection");
+    client
+        .query_one(
+            sql!("select upper(name) from routed_users where id = $1"),
+            &[&id],
+        )
+        .await
+        .expect("query")
+        .get(0)
+}
