@@ -26,16 +26,16 @@ jobs:
           # positionally and fails every request.
           - name: Python 3.9, Flask, FastAPI, psycopg2, psycopg
             python-version: "3.9"
-            packages: flask fastapi httpx psycopg2-binary 'psycopg[binary]' 'opentelemetry-api<1.46'
+            packages: flask fastapi httpx psycopg2-binary 'psycopg[binary]' psycopg-pool 'opentelemetry-api<1.46'
           - name: Python 3.13, Flask, FastAPI, psycopg2, psycopg
             python-version: "3.13"
-            packages: flask fastapi httpx psycopg2-binary 'psycopg[binary]' 'opentelemetry-api<1.46'
+            packages: flask fastapi httpx psycopg2-binary 'psycopg[binary]' psycopg-pool 'opentelemetry-api<1.46'
           # Django 5.2 LTS runs on Python 3.10 and later, 6.0 and 6.1 on 3.12 and
           # later. Django uses psycopg whenever it is installed, so psycopg2 gets
           # its own job.
           - name: Django 5.2, Python 3.10, psycopg
             python-version: "3.10"
-            packages: "'django==5.2.*' 'psycopg[binary]' celery"
+            packages: "'django==5.2.*' 'psycopg[binary]' psycopg-pool celery"
             django-driver: psycopg
           - name: Django 5.2, Python 3.13, psycopg2
             python-version: "3.13"
@@ -43,11 +43,11 @@ jobs:
             django-driver: psycopg2
           - name: Django 6.0, Python 3.13, psycopg
             python-version: "3.13"
-            packages: "'django==6.0.*' 'psycopg[binary]' celery"
+            packages: "'django==6.0.*' 'psycopg[binary]' psycopg-pool celery"
             django-driver: psycopg
           - name: Django 6.1, Python 3.13, psycopg
             python-version: "3.13"
-            packages: "'django==6.1.*' 'psycopg[binary]' celery"
+            packages: "'django==6.1.*' 'psycopg[binary]' psycopg-pool celery"
             django-driver: psycopg
     services:
       postgres:
@@ -63,6 +63,8 @@ jobs:
           --health-retries 15
     env:
       SQLCOMMENTER_PG: postgres:pw@localhost:5432/postgres
+      # A missing database or test package fails the run instead of skipping the end-to-end tests.
+      SQLCOMMENTER_REQUIRE_PG: "1"
       SQLCOMMENTER_DJANGO_DRIVER: ${{ matrix.django-driver }}
     steps:
       - uses: actions/checkout@v4
@@ -79,7 +81,8 @@ jobs:
           docker exec ${{ job.services.postgres.id }} psql -U postgres -c "CREATE EXTENSION pg_stat_statements"
       - run: pip install -e '.[test,opentelemetry]' ${{ matrix.packages }}
         working-directory: ./python/sqlcommenter-python
-      - run: python -m pytest
+      # -rs lists every skip, so one that should not happen shows in the log.
+      - run: python -m pytest -rs
         working-directory: ./python/sqlcommenter-python
 
   lint:

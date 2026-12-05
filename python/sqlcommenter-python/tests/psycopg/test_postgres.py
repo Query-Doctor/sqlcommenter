@@ -238,7 +238,7 @@ def test_prepared_statements_are_kept_apart_per_call_site(conn):
 
 
 def test_a_pooled_connection_reused_by_two_call_sites_tags_each_with_its_own_line():
-    psycopg_pool = pytest.importorskip("psycopg_pool")
+    psycopg_pool = pg.importorskip("psycopg_pool")
     pg.reset()
     marker = f"m_{uuid.uuid4().hex}"
     kwargs = dict(autocommit=True, cursor_factory=CommenterCursorFactory(), **pg.connect_params())

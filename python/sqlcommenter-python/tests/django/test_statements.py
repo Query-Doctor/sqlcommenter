@@ -114,7 +114,7 @@ class StatementTests(TransactionTestCase):
 
     @needs_psycopg
     def test_a_pooled_connection_reused_by_two_call_sites_tags_each_with_its_own_line(self):
-        pytest.importorskip("psycopg_pool")
+        pg.importorskip("psycopg_pool")
         # One connection in the pool, so the second checkout gets the one the first returned.
         stored = 'SELECT COUNT(*)%FROM "django_author"%'
         with extra_connection("pooled", pool={"min_size": 1, "max_size": 1}) as pooled:
