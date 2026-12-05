@@ -191,8 +191,8 @@ pg.describeOnPostgres("Knex on Postgres", function () {
             await placeOrder(knex, 1);
 
             const tags = await storedTags("insert into \"sqlc_knex_orders\"%");
-            // The transaction callback is an anonymous arrow, so there is no name to send.
-            expectSite(tags, ORDERS, "placeOrder", { func: null });
+            // SPEC.md 2.2: a closure is named after the function that holds it.
+            expectSite(tags, ORDERS, "placeOrder");
 
             const begin = await storedTags("BEGIN%");
             expectSite(begin, ORDERS, "placeOrderBegin", { func: "placeOrder" });
@@ -212,7 +212,7 @@ pg.describeOnPostgres("Knex on Postgres", function () {
             await placeOrderWithSavepoint(knex, 1);
 
             const tags = await storedTags("insert into \"sqlc_knex_orders\"%");
-            expectSite(tags, ORDERS, "placeOrderWithSavepoint", { func: null });
+            expectSite(tags, ORDERS, "placeOrderWithSavepoint");
         });
 
         it("sends no func_name for a callback another function passes to the transaction", async () => {
