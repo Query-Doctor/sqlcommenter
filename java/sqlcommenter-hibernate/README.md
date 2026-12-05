@@ -56,6 +56,14 @@ one reads the other.
 A lazy load is tagged with the line that touched the association, so an N+1 names the loop that
 causes it. A statement that already ends in a comment is sent unchanged.
 
+Hibernate holds most writes until it flushes, at commit or before a query, and in a
+`@Transactional` service the commit runs in Spring's proxy, where the first frame of your code is
+whoever called the service. So an INSERT, UPDATE or DELETE queued by `persist`, `merge` or
+`remove` is tagged with the line that made that call, not the line that flushed it. An UPDATE
+Hibernate finds by dirty checking, after a field changed with no `merge`, has no such call and
+keeps the line that flushed it. The package registers a Hibernate `Integrator` for this; it acts
+only on a session factory whose statement inspector is `SqlCommenterStatementInspector`.
+
 The comment differs per call site, so a query issued from several places reaches the JDBC driver
 as several SQL strings, each with its own entry in the driver's prepared-statement cache. Repeated
 calls from one place share one string, unless sqlcommenter-spring adds request tags: then each
