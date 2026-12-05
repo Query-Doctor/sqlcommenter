@@ -61,16 +61,16 @@ const typeorm1 = {
     "    at async SelectQueryBuilder.executeEntitiesAndRawResults (/app/src/query-builder/SelectQueryBuilder.ts:3638:37)",
     "    at async OrderService.list (/app/src/orders.service.ts:14:12)",
   ].join("\n"),
-  ran: [
-    "/app/node_modules/@query-doctor/sqlcommenter-typeorm/dist/cjs/index.js",
-    "/app/node_modules/typeorm/query-builder/SelectQueryBuilder.js",
-    "/app/node_modules/typeorm/query-builder/SelectQueryBuilder.js",
-    "/app/dist/orders.service.js",
+  raw: [
+    { file: "/app/node_modules/@query-doctor/sqlcommenter-typeorm/dist/cjs/index.js", functionName: "apply" },
+    { file: "/app/node_modules/typeorm/query-builder/SelectQueryBuilder.js", functionName: "loadRawResults" },
+    { file: "/app/node_modules/typeorm/query-builder/SelectQueryBuilder.js", functionName: "executeEntitiesAndRawResults" },
+    { file: "/app/dist/orders.service.js", functionName: "list" },
   ],
 };
 
 test("skips a library frame whose source map names a file outside node_modules", () => {
-  const caller = callerFromStack(typeorm1.formatted, typeorm1.ran);
+  const caller = callerFromStack(typeorm1.formatted, typeorm1.raw);
   assert.ok(caller?.file.endsWith("/src/orders.service.ts:14:12"), caller?.file);
   assert.strictEqual(caller?.symbol, "OrderService.list");
 });
@@ -85,14 +85,38 @@ test("skips a bundled library frame by its mapped path", () => {
     "    at SelectQueryBuilder.loadRawResults (/app/node_modules/typeorm/query-builder/SelectQueryBuilder.js:3916:43)",
     "    at async OrderService.list (/app/src/orders.service.ts:14:12)",
   ].join("\n");
-  const ran = ["/app/dist/main.js", "/app/dist/main.js", "/app/dist/main.js"];
-  const caller = callerFromStack(stack, ran);
+  const raw = [
+    { file: "/app/dist/main.js", functionName: "apply" },
+    { file: "/app/dist/main.js", functionName: "loadRawResults" },
+    { file: "/app/dist/main.js", functionName: "list" },
+  ];
+  const caller = callerFromStack(stack, raw);
   assert.ok(caller?.file.endsWith("/src/orders.service.ts:14:12"), caller?.file);
 });
 
 test("ignores the files V8 ran when their count doesn't match the formatted frames", () => {
   // One file too few: pairing them by position would check each frame against its neighbour's
   // file, so only the formatted frames are judged.
-  const caller = callerFromStack(typeorm1.formatted, typeorm1.ran.slice(1));
+  const caller = callerFromStack(typeorm1.formatted, typeorm1.raw.slice(1));
   assert.ok(caller?.file.endsWith("/src/query-builder/SelectQueryBuilder.ts:3916:43"), caller?.file);
+});
+
+test("sends no symbol for an unnamed function V8 prints after the object that called it", () => {
+  const stack = [
+    "Error",
+    "    at traceCaller (/app/node_modules/@query-doctor/sqlcommenter-typeorm/dist/cjs/index.js:64:17)",
+    "    at Object.apply (/app/node_modules/@query-doctor/sqlcommenter-typeorm/dist/cjs/index.js:99:22)",
+    "    at Repository.count (/app/node_modules/typeorm/repository/Repository.js:120:29)",
+    "    at Timeout._onTimeout (/app/src/reports.ts:17:39)",
+    "    at listOnTimeout (node:internal/timers:605:17)",
+  ].join("\n");
+  const raw = [
+    { file: "/app/node_modules/@query-doctor/sqlcommenter-typeorm/dist/cjs/index.js", functionName: "apply" },
+    { file: "/app/node_modules/typeorm/repository/Repository.js", functionName: "count" },
+    { file: "/app/src/reports.ts" },
+    { file: "node:internal/timers", functionName: "listOnTimeout" },
+  ];
+  const caller = callerFromStack(stack, raw);
+  assert.ok(caller?.file.endsWith("/src/reports.ts:17:39"), caller?.file);
+  assert.strictEqual(caller?.symbol, undefined);
 });
