@@ -3,7 +3,6 @@ package shop_test
 import (
 	"context"
 	"database/sql"
-	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -40,10 +39,7 @@ func (r *prepareRecorder) TracePrepareEnd(context.Context, *pgx.Conn, pgx.TraceP
 // database's pg_stat_statements entries.
 func openGorm(t *testing.T, cfg *gorm.Config, maxConns int) (*gorm.DB, *prepareRecorder, *sql.DB) {
 	t.Helper()
-	dsn := os.Getenv("PILOT_PG_DSN")
-	if dsn == "" {
-		t.Skip("PILOT_PG_DSN not set")
-	}
+	dsn := pgDSN(t)
 	admin, err := sql.Open("pgx", dsn)
 	if err != nil {
 		t.Fatal(err)

@@ -3,7 +3,6 @@ package shop_test
 import (
 	"context"
 	"database/sql"
-	"os"
 	"testing"
 
 	"github.com/acme/shop/catalog"
@@ -16,10 +15,7 @@ import (
 // PILOT_PG_DSN to a database you own: the test resets that database's
 // pg_stat_statements entries and leaves them for inspection.
 func TestPgxTagsReachPgStatStatements(t *testing.T) {
-	dsn := os.Getenv("PILOT_PG_DSN")
-	if dsn == "" {
-		t.Skip("PILOT_PG_DSN not set")
-	}
+	dsn := pgDSN(t)
 	ctx := context.Background()
 	admin, err := sql.Open("pgx", dsn)
 	if err != nil {

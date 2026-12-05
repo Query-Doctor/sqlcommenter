@@ -6,7 +6,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"testing"
 
 	"github.com/acme/shop/web"
@@ -26,10 +25,7 @@ import (
 // their comment, are one entry. The entries are reset before each request to
 // see each page's text.
 func TestRoutesReachPgStatStatements(t *testing.T) {
-	dsn := os.Getenv("PILOT_PG_DSN")
-	if dsn == "" {
-		t.Skip("PILOT_PG_DSN not set")
-	}
+	dsn := pgDSN(t)
 	ctx := context.Background()
 	admin, err := sql.Open("pgx", dsn)
 	if err != nil {

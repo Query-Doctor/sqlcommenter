@@ -16,10 +16,7 @@ import (
 // application would wrap it, plus the untagged connection.
 func openTagged(t *testing.T, setup ...string) (tagged, admin *sql.DB) {
 	t.Helper()
-	dsn := os.Getenv("PILOT_PG_DSN")
-	if dsn == "" {
-		t.Skip("PILOT_PG_DSN not set")
-	}
+	dsn := pgDSN(t)
 	admin, err := sql.Open("pgx", dsn)
 	if err != nil {
 		t.Fatal(err)
@@ -95,4 +92,21 @@ func statementsLike(stmts []string, substr string) []string {
 		}
 	}
 	return out
+}
+
+// pgDSN returns PILOT_PG_DSN. Without it the test skips, unless
+// SQLCOMMENTER_REQUIRE_PG is set, as CI sets it: there a missing database
+// fails the run instead of turning it green.
+func pgDSN(t *testing.T) string {
+	t.Helper()
+	dsn := os.Getenv("PILOT_PG_DSN")
+	switch {
+	case dsn != "":
+		return dsn
+	case os.Getenv("SQLCOMMENTER_REQUIRE_PG") != "":
+		t.Fatal("SQLCOMMENTER_REQUIRE_PG is set but PILOT_PG_DSN is not")
+	default:
+		t.Skip("PILOT_PG_DSN not set")
+	}
+	return ""
 }
