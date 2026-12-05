@@ -4,12 +4,13 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.94"
 license = "Apache-2.0"
+repository = "https://github.com/Query-Doctor/sqlcommenter"
 description = "Tag tokio-postgres statements with the file and function that issued them, as a SQLCommenter comment"
 
 # Only the SQL text is tagged, so the crate needs no tokio-postgres dependency: the macros work
 # with any client, transaction or pool that takes `&str`.
 [dependencies]
-sqlcommenter-core = { path = "../sqlcommenter-core" }
+sqlcommenter-core = { version = "0.1.0", path = "../sqlcommenter-core" }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

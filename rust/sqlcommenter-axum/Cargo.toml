@@ -4,10 +4,11 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.94"
 license = "Apache-2.0"
+repository = "https://github.com/Query-Doctor/sqlcommenter"
 description = "Add an axum request's route and method to the SQLCommenter comment of every statement it sends"
 
 [dependencies]
-sqlcommenter-core = { path = "../sqlcommenter-core", features = ["tokio"] }
+sqlcommenter-core = { version = "0.1.0", path = "../sqlcommenter-core", features = ["tokio"] }
 axum = { version = "0.8.9", default-features = false, features = ["matched-path"] }
 tower-layer = "0.3.3"
 tower-service = "0.3.3"
