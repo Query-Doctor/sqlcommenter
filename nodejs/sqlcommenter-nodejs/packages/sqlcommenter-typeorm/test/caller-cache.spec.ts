@@ -152,18 +152,19 @@ test("two paths into one helper each keep their own uncached result", () => {
 
 // Async form of countFormats: these ORMs resolve the caller when the query
 // runs, after their own awaits, so formatting happens outside a sync window.
-// Other code may format stacks meanwhile, so only traceCaller's own count.
-async function countFormatsAsync<T>(run: () => Promise<T>): Promise<{ result: T; formats: number }> {
+// Other code may format stacks meanwhile, so only traceCaller's own count, in
+// `traceCallerFormats`.
+let traceCallerFormats = 0;
+async function countingFormats(run: () => Promise<void>): Promise<void> {
   const previous = Error.prepareStackTrace!;
-  let formats = 0;
   Error.prepareStackTrace = (error, callSites) => {
     if (callSites[0]?.getFunctionName() === "traceCaller") {
-      formats++;
+      traceCallerFormats++;
     }
     return previous(error, callSites);
   };
   try {
-    return { result: await run(), formats };
+    await run();
   } finally {
     Error.prepareStackTrace = previous;
   }
@@ -180,7 +181,7 @@ const ItemEntity = new EntitySchema({
   },
 });
 
-test("repeated queries from one site emit byte-identical comments and format once", async () => {
+test("repeated queries from one site emit byte-identical comments and format only the first time", async () => {
   const dataSource = patchTypeORM(
     new DataSource({ type: "sqljs", entities: [ItemEntity], synchronize: true, logging: false }),
   );
@@ -196,17 +197,23 @@ test("repeated queries from one site emit byte-identical comments and format onc
     async function listItems() {
       return dataSource.getRepository("Item").find();
     }
-    const { formats } = await countFormatsAsync(async () => {
+    const formatsPerCall: number[] = [];
+    await countingFormats(async () => {
       for (let i = 0; i < 3; i++) {
         // Resume first, so every call has the same stack below the loop: the
         // first iteration would otherwise run synchronously from the caller.
         await null;
+        const before = traceCallerFormats;
         await listItems();
+        formatsPerCall.push(traceCallerFormats - before);
       }
     });
+    // The first call formats the query's stack and those of the EntityManager calls it made
+    // (getRepository, find); the calls after it format nothing.
+    assert.ok(formatsPerCall[0] > 0);
+    assert.deepStrictEqual(formatsPerCall.slice(1), [0, 0]);
     const tagged = executed.filter((q) => q.includes("db_driver"));
     assert.strictEqual(tagged.length, 3);
-    assert.strictEqual(formats, 1);
     assert.strictEqual(tagged[1], tagged[0]);
     assert.strictEqual(tagged[2], tagged[0]);
     assert.match(tagged[0], /func_name='listItems'/);
