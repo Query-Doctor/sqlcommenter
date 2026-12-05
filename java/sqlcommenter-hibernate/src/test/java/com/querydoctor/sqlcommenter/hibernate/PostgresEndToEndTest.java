@@ -10,9 +10,13 @@ import com.querydoctor.sqlcommenter.hibernate.EndToEnd.Customer;
 import com.querydoctor.sqlcommenter.hibernate.EndToEnd.Purchase;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
+import jakarta.persistence.TypedQuery;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -122,5 +126,50 @@ class PostgresEndToEndTest {
     Map<String, String> tags = readTags(recorded("sqlc_purchase"));
     assertEquals(FILE + ":" + line, callSite(tags));
     assertEquals("PostgresEndToEndTest.aSpringDataRepositoryMethodTagsItsCaller", tags.get("func_name"));
+  }
+
+  @Test
+  void aQueryOnAThreadTheAppStartedTagsTheLineInTheTask() throws Exception {
+    ExecutorService pool = Executors.newSingleThreadExecutor();
+    try {
+      int line = line() + 3;
+      pool.submit(() -> {
+        EntityManager em = factory.createEntityManager();
+        em.find(Customer.class, 1L);
+        em.close();
+      }).get();
+
+      Map<String, String> tags = readTags(recorded("sqlc_customer"));
+      assertEquals(FILE + ":" + line, callSite(tags));
+      assertEquals("PostgresEndToEndTest.aQueryOnAThreadTheAppStartedTagsTheLineInTheTask", tags.get("func_name"));
+    } finally {
+      pool.shutdown();
+    }
+  }
+
+  @Test
+  void aQueryInAContinuationTagsTheLineInTheContinuation() throws Exception {
+    EntityManager em = factory.createEntityManager();
+    int line = line() + 2;
+    CompletableFuture.supplyAsync(() -> 1L)
+        .thenApplyAsync(id -> em.find(Customer.class, id))
+        .get();
+    em.close();
+
+    Map<String, String> tags = readTags(recorded("sqlc_customer"));
+    assertEquals(FILE + ":" + line, callSite(tags));
+    assertEquals("PostgresEndToEndTest.aQueryInAContinuationTagsTheLineInTheContinuation", tags.get("func_name"));
+  }
+
+  @Test
+  void aQueryWithNoAppFrameOnTheStackSendsNoFileAndNoFuncName() throws Exception {
+    EntityManager em = factory.createEntityManager();
+    TypedQuery<Customer> query =
+        em.createQuery("select c from Customer c where c.name = :n", Customer.class).setParameter("n", "a");
+    // A method reference adds no frame of its own, so the pool thread runs only JDK and Hibernate code.
+    CompletableFuture.supplyAsync(query::getResultList).get();
+    em.close();
+
+    assertEquals(Map.of("db_driver", "hibernate"), readTags(recorded("sqlc_customer")));
   }
 }
