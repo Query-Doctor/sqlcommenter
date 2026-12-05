@@ -12,7 +12,7 @@ describe("A query in a request before a route matches", () => {
         VERSION: () => "fake:0.0.1",
     };
     const app = express();
-    app.use(wrapMainKnexAsMiddleware(fakeKnex, { db_driver: true, route: true, file: false, func_name: false }));
+    app.use(wrapMainKnexAsMiddleware(fakeKnex, { db_driver: true, method: true, route: true, file: false, func_name: false }));
     app.use((req, res, next) => {
         try {
             fakeKnex.Client.prototype.query(null, { sql: "SELECT 1" }).then(({ sql }) => res.json({ sql }), next);
@@ -21,7 +21,7 @@ describe("A query in a request before a route matches", () => {
         }
     });
 
-    it("is sent with no route", async () => {
+    it("is sent with no route or method", async () => {
         const server = app.listen(0);
         try {
             const response = await fetch(`http://127.0.0.1:${server.address().port}/anything`);

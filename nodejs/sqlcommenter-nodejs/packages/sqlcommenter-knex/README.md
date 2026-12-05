@@ -4,7 +4,7 @@ Appends a comment to every SQL statement Knex.js sends, naming the line of app c
 it. Tested with knex 3 on Postgres 17.
 
 ```sql
-select "id", "total" from "orders" where "total" > $1 /*file='%2Fsrv%2Fapp%2Flib%2Forders.js%3A6%3A24',func_name='listOrders',route='%2Forders%2F%3Aid'*/
+select "id", "total" from "orders" where "total" > $1 /*file='%2Fsrv%2Fapp%2Flib%2Forders.js%3A6%3A24',func_name='listOrders',method='GET',route='%2Forders%2F%3Aid'*/
 ```
 
 | Key | Sent by default | Value |
@@ -12,6 +12,7 @@ select "id", "total" from "orders" where "total" > $1 /*file='%2Fsrv%2Fapp%2Flib
 | `file` | yes | `path:line:column` of the first stack frame outside `node_modules`, Node itself and this package |
 | `func_name` | yes, when the function has a name | The function, as V8 prints it: `listOrders`, `OrderService.list` |
 | `route` | yes, in a request handled by the middleware | The Express route pattern, such as `/orders/:id` |
+| `method` | yes, with `route` | The request's HTTP method, such as `GET` |
 | `db_driver` | no | `knex:<version>` |
 | `traceparent`, `tracestate` | no | The active OpenTelemetry trace context |
 
@@ -31,7 +32,7 @@ wrapMainKnex(Knex);
 const knex = Knex({ client: 'pg', connection: process.env.DATABASE_URL });
 ```
 
-With Express, use the middleware instead, which also adds `route`:
+With Express, use the middleware instead, which also adds `route` and `method`:
 
 ```javascript
 const { wrapMainKnexAsMiddleware } = require('@query-doctor/sqlcommenter-knex');
@@ -43,7 +44,7 @@ Both take an `include` map as their second argument. When it is given, only the 
 `true` are sent, except `file` and `func_name`, which are sent unless it sets them to `false`:
 
 ```javascript
-wrapMainKnex(Knex, { db_driver: true, route: true, func_name: false });
+wrapMainKnex(Knex, { db_driver: true, method: true, route: true, func_name: false });
 ```
 
 A statement that already ends in a `/* */` comment is sent unchanged. The comment goes before a
