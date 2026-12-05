@@ -3,7 +3,8 @@
 # Reads back what pg_stat_statements recorded, the way Query Doctor reads it.
 #
 # Needs a Postgres with pg_stat_statements loaded, named in SQLCOMMENTER_PG as
-# `user:password@host:port/db`; without it the tests that use this are skipped.
+# `user:password@host:port/db`; without it the tests that use this are skipped, unless
+# SQLCOMMENTER_REQUIRE_PG is set, as CI sets it, and then they fail.
 if ENV["SQLCOMMENTER_PG"]
   ENV["RAILS_ENV"] = "test"
   require_relative "driver_spy"
@@ -29,7 +30,10 @@ module RecordedStatements
   end
 
   def setup
-    skip "SQLCOMMENTER_PG is not set" unless ENV["SQLCOMMENTER_PG"]
+    unless ENV["SQLCOMMENTER_PG"]
+      flunk "SQLCOMMENTER_REQUIRE_PG is set but SQLCOMMENTER_PG is not" if ENV["SQLCOMMENTER_REQUIRE_PG"]
+      skip "SQLCOMMENTER_PG is not set"
+    end
     RecordedStatements.create_schema
     # pg_stat_statements keeps one text per queryid, and the comment is not part of it.
     reset_statements

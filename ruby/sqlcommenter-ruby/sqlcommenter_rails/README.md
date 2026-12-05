@@ -116,5 +116,5 @@ bundle exec rake test
 
 `RAILS_VERSION=8.0` picks another Rails series. The end-to-end tests need a Postgres with
 `pg_stat_statements` loaded, named in `SQLCOMMENTER_PG` as `user:password@host:port/db`; without
-it they are skipped. They run against the app in `dummy/`, kept outside `test/` so its paths read
-as app code.
+it they are skipped, or fail when `SQLCOMMENTER_REQUIRE_PG` is set, as CI sets it. They run
+against the app in `dummy/`, kept outside `test/` so its paths read as app code.
