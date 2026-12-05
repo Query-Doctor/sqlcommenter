@@ -19,6 +19,11 @@ module DriverSpy
       @mutex.synchronize { @sent.tap { @sent = nil } }
     end
 
+    # What has been sent so far, while #record runs.
+    def so_far
+      @mutex.synchronize { @sent.dup }
+    end
+
     def sent(sql)
       @mutex.synchronize { @sent&.push(Sent.new(Thread.current, sql)) }
     end

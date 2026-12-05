@@ -48,6 +48,9 @@ The frames are chosen by this gem, not by `Rails.backtrace_cleaner`, which drops
 A write Active Record holds until the commit, such as the `updated_at` of a `belongs_to` parent
 with `touch: true`, names the line that commits: the line that opened the `transaction` block.
 
+A query sent with `load_async` or an `async_*` method names the line that scheduled it and carries
+that request's keys, though Active Record runs it on a thread of its own pool.
+
 Values are encoded the way the Node packages in this repository encode them, and the keys are
 sorted. A statement that already ends in a comment is sent unchanged. A trailing `;` stays after
 the comment.

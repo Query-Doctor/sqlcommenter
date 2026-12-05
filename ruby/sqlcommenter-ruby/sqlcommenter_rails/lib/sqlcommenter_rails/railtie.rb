@@ -16,6 +16,7 @@ module SqlcommenterRails
 
   # Query log tags are not turned on here: Rails turns prepared statements off with them.
   def self.install(config, root)
+    ActiveRecord::ConnectionAdapters::AbstractAdapter.prepend(AsyncSelect) if ActiveRecord.version < Gem::Version.new("8.0")
     finder = CallerFinder.new(root: root, library_dirs: library_dirs)
     index = ActiveRecord.query_transformers.index(ActiveRecord::QueryLogs)
     if index.nil?

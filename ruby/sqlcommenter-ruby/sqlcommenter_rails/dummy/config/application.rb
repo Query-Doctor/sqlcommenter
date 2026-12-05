@@ -15,5 +15,7 @@ module Dummy
     config.action_dispatch.show_exceptions = :none
     # Off by default, as in a new app; one test turns it on in a separate process.
     config.active_record.query_log_tags_enabled = ENV["DUMMY_QUERY_LOG_TAGS"] == "1"
+    # load_async runs nothing on another thread without an executor.
+    config.active_record.async_query_executor = :global_thread_pool
   end
 end
