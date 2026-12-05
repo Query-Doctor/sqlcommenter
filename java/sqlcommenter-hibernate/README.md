@@ -61,7 +61,8 @@ Hibernate holds most writes until it flushes, at commit or before a query, and i
 whoever called the service. So an INSERT, UPDATE or DELETE queued by `persist`, `merge` or
 `remove` is tagged with the line that made that call, not the line that flushed it. An UPDATE
 Hibernate finds by dirty checking, after a field changed with no `merge`, has no such call and
-keeps the line that flushed it. The package registers a Hibernate `Integrator` for this; it acts
+keeps the line that flushed it, as do the rows Hibernate writes for a collection, such as an
+`@ElementCollection`. The package registers a Hibernate `Integrator` for this; it acts
 only on a session factory whose statement inspector is `SqlCommenterStatementInspector`.
 
 The comment differs per call site, so a query issued from several places reaches the JDBC driver
