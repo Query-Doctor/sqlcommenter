@@ -54,12 +54,30 @@ func FromContext(ctx context.Context) (pattern, method string) {
 func Middleware(mux *http.ServeMux) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			if _, pattern := mux.Handler(r); pattern != "" {
+			if pattern := muxPattern(mux, r); pattern != "" {
 				r = r.WithContext(NewContext(r.Context(), patternPath(pattern), r.Method))
 			}
 			next.ServeHTTP(w, r)
 		})
 	}
+}
+
+// muxPattern returns the pattern mux matches for r. For a request it
+// redirects to add a trailing slash, Go 1.24's ServeMux.Handler returns the
+// path redirected to instead of the pattern (Go 1.25 returns the pattern),
+// which would make a route per request path; the pattern is then looked up
+// for that path.
+func muxPattern(mux *http.ServeMux, r *http.Request) string {
+	_, pattern := mux.Handler(r)
+	if pattern == "" || pattern != r.URL.Path+"/" {
+		return pattern
+	}
+	u := *r.URL
+	u.Path, u.RawPath = pattern, ""
+	redirected := *r
+	redirected.URL = &u
+	_, pattern = mux.Handler(&redirected)
+	return pattern
 }
 
 // patternPath drops the method and host from a ServeMux pattern,
