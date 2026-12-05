@@ -55,6 +55,16 @@ _INSTALLED_SEGMENTS = (
 )
 
 
+def _with_real_paths(dirs: Iterable[str]) -> tuple:
+    # A frame's file can be named through a symlink or through its target:
+    # Homebrew's sysconfig gives the stdlib as /opt/homebrew/opt/python@3.12/...,
+    # while its frames name /opt/homebrew/Cellar/python@3.12/3.12.x/....
+    return tuple({form for d in dirs for form in (d, os.path.join(os.path.realpath(d), ""))})
+
+
+_NOT_APP_DIRS = _with_real_paths((_OWN_DIR, _SCRIPTS_DIR) + _LIBRARY_DIRS + _STDLIB_DIRS)
+
+
 @functools.lru_cache(maxsize=4096)
 def is_app_file(filename: str) -> bool:
     # `<frozen importlib._bootstrap>`, `<string>` and the like are not files.
@@ -63,9 +73,7 @@ def is_app_file(filename: str) -> bool:
     path = os.path.abspath(filename)
     if any(segment in path for segment in _INSTALLED_SEGMENTS):
         return False
-    return not path.startswith(
-        (_OWN_DIR, _SCRIPTS_DIR) + _LIBRARY_DIRS + _STDLIB_DIRS
-    )
+    return not path.startswith(_NOT_APP_DIRS)
 
 
 def _is_entry_script(frame: FrameType) -> bool:

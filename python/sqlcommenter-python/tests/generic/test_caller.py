@@ -2,6 +2,7 @@ import functools
 import os
 import sys
 import sysconfig
+import threading
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
@@ -122,3 +123,23 @@ def test_module_level_code_has_no_func_name():
 def test_a_stack_of_only_library_frames_has_no_caller():
     library_frame = through_site_packages(sys._getframe)
     assert caller_from_frames([library_frame]) is None
+
+
+def test_the_standard_library_is_skipped_under_its_real_path_and_its_configured_one():
+    # Homebrew's sysconfig names the stdlib through a symlink, while frames name the target.
+    for path in (threading.__file__, os.path.realpath(threading.__file__)):
+        assert not _caller.is_app_file(path), path
+
+
+def test_a_library_directory_named_through_a_symlink_is_skipped_under_its_target(tmp_path, monkeypatch):
+    real = tmp_path / "Cellar" / "python" / "lib"
+    real.mkdir(parents=True)
+    (tmp_path / "opt").symlink_to(tmp_path / "Cellar")
+    configured = os.path.join(str(tmp_path / "opt" / "python" / "lib"), "")
+    monkeypatch.setattr(_caller, "_NOT_APP_DIRS", _caller._with_real_paths([configured]))
+    _caller.is_app_file.cache_clear()
+    try:
+        assert not _caller.is_app_file(str(real / "threading.py"))
+        assert not _caller.is_app_file(os.path.join(configured, "threading.py"))
+    finally:
+        _caller.is_app_file.cache_clear()
