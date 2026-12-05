@@ -22,6 +22,15 @@ class Report
     ActiveRecord::Base.connection.select_value("SELECT 1 AS already_commented /* mine */")
   end
 
+  # Two call sites that build the same SQL.
+  def self.posts_by(author_id)
+    Post.where(author_id: author_id).to_a
+  end
+
+  def self.posts_for_digest(author_id)
+    Post.where(author_id: author_id).to_a
+  end
+
   # The writes go to comments, so the posts the other tests read stay as they are.
   def self.comment_in_transaction(post_id)
     ActiveRecord::Base.transaction do
@@ -47,5 +56,9 @@ class Report
         Comment.create!(post_id: post_id, body: "in a savepoint")
       end
     end
+  end
+
+  def self.count_on_a_thread
+    Thread.new { Post.where(author_id: 2).count }.value
   end
 end
