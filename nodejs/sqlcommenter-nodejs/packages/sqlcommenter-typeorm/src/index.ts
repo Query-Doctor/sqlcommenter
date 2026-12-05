@@ -19,24 +19,26 @@ type QueryRunnerLike = {
 
 const PATCHED = Symbol("sqlcommenter-patched");
 
-function isValidCaller(line: string): boolean {
-  if (line.includes("node_modules")) {
+/**
+ * Whether a path belongs to a library, Node or this integration rather than the app. It is
+ * applied to both paths a frame has: the file V8 ran and the source file its map names.
+ */
+function isLibraryPath(path: string): boolean {
+  if (path.includes("node_modules") || path.startsWith("node:")) {
+    return true;
+  }
+  if (path.includes(`${LIBRARY_NAME}/test/`)) {
     return false;
   }
+  return path.includes(LIBRARY_NAME);
+}
+
+function isValidCaller(line: string): boolean {
   // A query that waited on I/O resumes from Node's microtask queue, so a Node frame
   // (`node:internal/process/task_queues`) can sit below the ORM's frames, and an awaited
   // `Promise.all` adds a frame with no location at all. Neither is the app's code.
   const location = line.match(filepathRegex)?.[1];
-  if (!location || location.startsWith("node:")) {
-    return false;
-  }
-  if (line.includes(`${LIBRARY_NAME}/test/`)) {
-    return true;
-  }
-  if (line.includes(LIBRARY_NAME)) {
-    return false;
-  }
-  return true;
+  return location !== undefined && !line.includes("node_modules") && !isLibraryPath(location);
 }
 
 // (file.ts:12:12) or file.ts:12:12
@@ -81,13 +83,13 @@ const callerCache = new Map<string, CallerInfo | undefined>();
 const returnCallSites = (_error: Error, callSites: NodeJS.CallSite[]) => callSites;
 
 /**
- * Keys the cache by every raw frame above `traceCaller`. That covers every frame the formatted
- * stack in `traceCaller` holds (it spends one slot on `traceCaller` itself), so two calls with the
- * same key always select the same frame and format it identically. Stopping at the first frame
- * outside `node_modules` would not be safe: in a bundled app that frame can be this library's own
- * code, shared by every caller.
+ * The raw call sites above `traceCaller`. They cover every frame the formatted stack in
+ * `traceCaller` holds (it spends one slot on `traceCaller` itself), so two calls with the same
+ * raw frames always select the same frame and format it identically: the cache is keyed by them.
+ * Stopping at the first frame outside `node_modules` would not be safe: in a bundled app that
+ * frame can be this library's own code, shared by every caller.
  */
-function rawStackKey(): string | undefined {
+function rawCallSites(): NodeJS.CallSite[] | undefined {
   const previous = Error.prepareStackTrace;
   Error.prepareStackTrace = returnCallSites;
   try {
@@ -95,21 +97,22 @@ function rawStackKey(): string | undefined {
     Error.captureStackTrace(holder, traceCaller);
     // `stack` is formatted lazily, on first read, so it has to be read before the formatter is restored.
     const callSites = holder.stack;
-    if (!Array.isArray(callSites)) {
-      return;
-    }
-    return callSites.map(String).join("\n");
+    return Array.isArray(callSites) ? callSites : undefined;
   } finally {
     Error.prepareStackTrace = previous;
   }
 }
 
 export function traceCaller(): CallerInfo | undefined {
-  const key = rawStackKey();
+  const callSites = rawCallSites();
+  const key = callSites?.map(String).join("\n");
   if (key !== undefined && callerCache.has(key)) {
     return callerCache.get(key);
   }
-  const caller = callerFromStack(new Error().stack);
+  const caller = callerFromStack(
+    new Error().stack,
+    callSites?.map((callSite) => callSite.getFileName() ?? undefined),
+  );
   if (key !== undefined) {
     if (callerCache.size >= CALLER_CACHE_MAX) {
       callerCache.clear();
@@ -127,14 +130,32 @@ export function _resetCallerCache() {
 /**
  * @internal Exported for testing only.
  * `stack` is an Error built in `traceCaller`, so its second line is `traceCaller`'s own frame.
+ * `ranFiles` holds, for each frame below that one, the file V8 ran it from.
+ *
+ * Under source maps the formatted stack names a frame's source file, which a library's map can
+ * place outside `node_modules`: TypeORM 1.x maps `node_modules/typeorm/query-builder/*.js` to
+ * `src/query-builder/*.ts` beside `node_modules`, where it reads as the app's code. A frame is
+ * the app's only when neither the file V8 ran nor its source file belongs to a library; the
+ * second still matters when a bundle puts the libraries into the app's own file.
  */
-export function callerFromStack(stack: string | undefined): CallerInfo | undefined {
+export function callerFromStack(
+  stack: string | undefined,
+  ranFiles?: (string | undefined)[],
+): CallerInfo | undefined {
   if (!stack) {
     return;
   }
   // skip 1 line for `Error:`, 1 line for the caller of the current function
   const stackLines = stack.split("\n").slice(2);
-  const methodCaller = stackLines.find(isValidCaller);
+  // Each formatted frame is one line, in the order of the raw frames. A formatter that breaks
+  // that pairing leaves the formatted frames as the only evidence.
+  const paired =
+    ranFiles !== undefined &&
+    stackLines.length === Math.min(ranFiles.length, Math.max(Error.stackTraceLimit - 1, 0));
+  const methodCaller = stackLines.find((line, index) => {
+    const ranFile = paired ? ranFiles[index] : undefined;
+    return isValidCaller(line) && !(ranFile !== undefined && isLibraryPath(ranFile));
+  });
   if (!methodCaller) {
     return;
   }

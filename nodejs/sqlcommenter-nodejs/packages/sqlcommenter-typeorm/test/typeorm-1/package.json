@@ -1,0 +1,8 @@
+{
+  "name": "sqlcommenter-typeorm-test-typeorm-1",
+  "private": true,
+  "description": "TypeORM 1.x for the Postgres tests, installed apart from the package (see test/pg.ts).",
+  "dependencies": {
+    "typeorm": "^1.1.4"
+  }
+}

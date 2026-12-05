@@ -8,6 +8,7 @@ import { describe, before, after, beforeEach } from "node:test";
 import assert from "node:assert";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 import pg from "pg";
 import type { DataSource } from "typeorm";
 import { patchTypeORM } from "../src/index.js";
@@ -25,10 +26,40 @@ const skip = url ? false : "set SQLCOMMENTER_PG to run against Postgres";
 
 const require = createRequire(import.meta.url);
 
-/** The TypeORM versions under test. */
+/**
+ * The TypeORM versions under test. 0.3 is the package's own dev dependency. 1.x's source maps
+ * place its sources in `src/` beside the `node_modules` it is installed in. Installed in this
+ * package's own `node_modules`, they would land in this package's `src/` and be skipped as this
+ * integration's code, hiding that case; installed in `test/typeorm-1`, they land in
+ * `test/typeorm-1/src/`, which reads as app code just as an app's own `src/` does.
+ */
 const typeormVersions: { label: string; typeorm?: typeof import("typeorm"); missing?: string }[] = [
   { label: "TypeORM 0.3", typeorm: require("typeorm") },
+  { label: "TypeORM 1.x", ...installedIn("./typeorm-1/") },
 ];
+
+/**
+ * Loads TypeORM from `directory`'s own `node_modules`. Resolution would otherwise walk up to this
+ * package's `node_modules` and test 0.3 twice under the other label.
+ */
+function installedIn(directory: string) {
+  const own = fileURLToPath(new URL(`${directory}node_modules/`, import.meta.url));
+  const from = createRequire(new URL(`${directory}package.json`, import.meta.url));
+  let path: string | undefined;
+  try {
+    path = from.resolve("typeorm");
+  } catch {
+    // Not installed anywhere: reported below like a copy outside `directory`.
+  }
+  if (path?.startsWith(own)) {
+    return { typeorm: from(path) };
+  }
+  const missing = `run npm ci in test/${directory.slice(2, -1)} to test this version`;
+  if (required) {
+    throw new Error(missing);
+  }
+  return { missing };
+}
 
 /**
  * Query Doctor's reading of a trailing comment (SPEC.md section 3): the last comment at the end,
