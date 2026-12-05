@@ -73,7 +73,7 @@ Each router module has its own `go.mod`, so this module depends on no router. An
 - `db_driver`: always `database/sql`.
 - `method`, `route`: see [Route and method](#route-and-method).
 
-Frames from the standard library, `database/sql`, GORM (`gorm.io/`), ent (`entgo.io/`, and `ariga.io/atlas/` for migrations), bun (`github.com/uptrace/bun/`), sqlx (`github.com/jmoiron/sqlx/`), this package, the driver, files ending `.sql.go` or `.gen.go`, and packages passed to `WithSkipPackages` are passed over.
+Frames from the standard library, `database/sql`, GORM (`gorm.io/`), ent (`entgo.io/`, and `ariga.io/atlas/` for migrations), bun (`github.com/uptrace/bun/`), sqlx (`github.com/jmoiron/sqlx/`), this package, the driver, files ending `.sql.go` or `.gen.go`, and packages passed to `WithSkipPackages` are passed over. So is every module the build downloaded: a statement a query builder or another library sends is tagged with the line of your code that called it, or with `db_driver` alone when the library sends it from a goroutine of its own. A module built from a local directory, through a `replace` or a `go.work` workspace, counts as your code.
 
 ent writes its generated code into your own module. When the build includes `entgo.io/ent`, a package named `ent` and each package directly below it, except `schema`, are passed over. The rule reads the import path, so it holds in a binary without sources. Only the path below your module root counts, so a module named `…/ent` keeps its own packages.
 
@@ -88,7 +88,6 @@ ent writes its generated code into your own module. When the build includes `ent
 
 - `DB.Prepare` statements are prepared again on each other connection they run on (`Tx.Stmt` too), naming the triggering call.
 - With no application frame, only `db_driver` is written.
-- Other query builders get named unless skipped.
 - ent: if you generate into a package not named `ent` (`--target`), pass it to `WithSkipPackages`. Hand-written files inside the `ent` package are passed over too, so their statements name the function that called them. `client.Schema.Create` tags its statements with the function calling it.
 - bun: `Comment()` and `bun.WithComment` write `/* … */` at the start of the statement. The tag still goes at the end; pg_stat_statements keeps both and Query Doctor reads the trailing one.
 - GORM's `PrepareStmt: true` tags correctly, but a second call site sending identical SQL reuses the first site's statement and tag.
