@@ -34,4 +34,10 @@ public interface PurchaseMapper {
 
   @Select("select count(*) as purchases from sqlc_purchase")
   int countPurchases();
+
+  @Select("select name as ends_in_semicolon from sqlc_customer where id = #{id};")
+  String nameEndingInSemicolon(long id);
+
+  @Select("select name as ends_in_comment from sqlc_customer where id = #{id} /* kept */")
+  String nameEndingInComment(long id);
 }

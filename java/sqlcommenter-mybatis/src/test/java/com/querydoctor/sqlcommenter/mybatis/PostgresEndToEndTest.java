@@ -396,4 +396,27 @@ class PostgresEndToEndTest {
       executor.shutdown();
     }
   }
+
+  @Test
+  void aStatementEndingInASemicolonKeepsTheCommentBeforeIt() throws SQLException {
+    try (SqlSession session = factory.openSession(true)) {
+      int line = nextLine();
+      assertEquals("a", session.getMapper(PurchaseMapper.class).nameEndingInSemicolon(1L));
+
+      Map<String, String> tags = readTags(recorded("select name as ends_in_semicolon"));
+      assertEquals(FILE + ":" + line, callSite(tags));
+      assertEquals("PostgresEndToEndTest.aStatementEndingInASemicolonKeepsTheCommentBeforeIt", tags.get("func_name"));
+    }
+  }
+
+  @Test
+  void aStatementAlreadyEndingInACommentIsSentUnchanged() throws SQLException {
+    try (SqlSession session = factory.openSession(true)) {
+      assertEquals("a", session.getMapper(PurchaseMapper.class).nameEndingInComment(1L));
+
+      assertEquals(
+          "select name as ends_in_comment from sqlc_customer where id = $1 /* kept */",
+          recorded("select name as ends_in_comment"));
+    }
+  }
 }
