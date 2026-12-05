@@ -134,3 +134,49 @@ func TestRoutesReachPgStatStatements(t *testing.T) {
 		})
 	}
 }
+
+// TestConcurrentRequestsKeepTheirRoutes sends requests on both pages of each
+// router at once, through each store, and checks every statement the driver
+// was sent carries the route of the request that sent it. A page's id says
+// which route it came in on: ids from 1000 on the first, from 2000 on the
+// nested one.
+func TestConcurrentRequestsKeepTheirRoutes(t *testing.T) {
+	setupDB(t,
+		"DROP TABLE IF EXISTS route_orders",
+		"CREATE TABLE route_orders (id bigint PRIMARY KEY, total int NOT NULL)",
+		"INSERT INTO route_orders SELECT g, 3 FROM generate_series(1000, 2999) g",
+	)
+	sqlDB, sqlRec := openRecorded(t, 0)
+	pgxDB, _, pgxRec := openPgx(t, 0)
+	stores := []struct {
+		name, driver, fn, marker string
+		store                    web.Store
+		rec                      *sentRecorder
+	}{
+		{"database/sql", "database/sql", "web.SQLStore.OrderTotal", "SQLStore", web.SQLStore{DB: sqlDB}, sqlRec},
+		{"pgx", "pgx", "web.PgxStore.OrderTotal", "PgxStore", web.PgxStore{DB: pgxDB}, pgxRec},
+	}
+	routers := []struct {
+		name          string
+		new           func(web.Store) http.Handler
+		order, nested string
+	}{
+		{"net/http", web.NewServeMux, "/orders/{id}", "/customers/{customer}/orders/{id}"},
+		{"chi", web.NewChi, "/orders/{id}", "/customers/{customer}/orders/{id}"},
+		{"gin", web.NewGin, "/orders/:id", "/customers/:customer/orders/:id"},
+		{"echo", web.NewEcho, "/orders/:id", "/customers/:customer/orders/:id"},
+		{"gorilla/mux", web.NewGorilla, "/orders/{id}", "/customers/{customer}/orders/{id}"},
+	}
+	for _, s := range stores {
+		st := site{at(t, "web/store.go", s.marker), s.fn}
+		for _, r := range routers {
+			t.Run(s.name+"/"+r.name, func(t *testing.T) {
+				srv := httptest.NewServer(r.new(s.store))
+				defer srv.Close()
+				s.rec.take("")
+				getConcurrently(t, srv.URL, 25, "/orders/%d", "/customers/1/orders/%d")
+				checkRoutes(t, s.rec.take("route_orders"), s.driver, st, 50, r.order, r.nested)
+			})
+		}
+	}
+}
