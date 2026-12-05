@@ -13,6 +13,7 @@ description = "Tag tokio-postgres statements with the file and function that iss
 sqlcommenter-core = { version = "0.1.0", path = "../sqlcommenter-core" }
 
 [dev-dependencies]
+sqlcommenter-test-support = { path = "../sqlcommenter-test-support" }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 tokio-postgres = "0.7.19"
 deadpool-postgres = "0.15"

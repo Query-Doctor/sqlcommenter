@@ -6,8 +6,8 @@
 //! in their comment are one statement, so each step resets it and reads back one text. The
 //! pool has one connection, so a second route reuses the connection that prepared the first.
 //!
-//! `SQLCOMMENTER_TEST_DATABASE_URL=postgres://postgres@127.0.0.1:49792/pilot_rust_routes \
-//!  cargo test --test web -- --ignored`
+//! `SQLCOMMENTER_TEST_DATABASE_URL=postgres://postgres:pw@127.0.0.1:5432/postgres \
+//!  cargo test --test web -- --include-ignored`
 //! Set `SQLCOMMENTER_RECORDED` to a file path to append each recorded text to it as a JSON
 //! string per line, for `check-tags.mjs`.
 
@@ -22,23 +22,15 @@ use axum::http::Request;
 use deadpool_postgres::Pool;
 use sqlcommenter_actix_web::SqlCommenter;
 use sqlcommenter_axum::SqlCommenterLayer;
+use sqlcommenter_test_support::{assert_tags, database_url};
 use tokio_postgres::NoTls;
 use tower::ServiceExt;
 
 /// Tests reset pg_stat_statements for the whole database, so they take turns.
 static DATABASE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
-fn tag_value<'a>(sql: &'a str, key: &str) -> Option<&'a str> {
-    let start = sql.find(&format!(",{key}='"))? + key.len() + 3;
-    let len = sql[start..].find('\'')?;
-    Some(&sql[start..start + len])
-}
-
 async fn pool() -> Pool {
-    let config: tokio_postgres::Config = std::env::var("SQLCOMMENTER_TEST_DATABASE_URL")
-        .expect("set SQLCOMMENTER_TEST_DATABASE_URL to a database with pg_stat_statements")
-        .parse()
-        .expect("a postgres:// URL");
+    let config: tokio_postgres::Config = database_url().parse().expect("a postgres:// URL");
     let manager = deadpool_postgres::Manager::from_config(
         config,
         NoTls,
@@ -103,23 +95,35 @@ async fn recorded(pool: &Pool, step: impl Future<Output = String>) -> String {
     text
 }
 
+/// The call site's tags, plus `method` and `route` when given.
+#[track_caller]
+fn assert_site(text: &str, file: &str, func: &str, method: Option<&str>, route: Option<&str>) {
+    let mut expected = vec![
+        ("db_driver", "tokio-postgres"),
+        ("file", file),
+        ("func_name", func),
+    ];
+    expected.extend(method.map(|m| ("method", m)));
+    expected.extend(route.map(|r| ("route", r)));
+    assert_tags(text, &expected);
+}
+
+#[track_caller]
 fn assert_request(text: &str, method: Option<&str>, route: Option<&str>) {
     assert!(
-        text.starts_with("select name from routed_users where id = $1/*db_driver='tokio-postgres',file='tests%2Fweb%2Fusers.rs%3A9%3A25',func_name='load_user'"),
+        text.starts_with("select name from routed_users where id = $1/*"),
         "{text}"
     );
-    assert!(text.ends_with("'*/"), "{text}");
-    assert_eq!(tag_value(text, "method"), method, "{text}");
-    assert_eq!(tag_value(text, "route"), route, "{text}");
+    assert_site(text, "tests/web/users.rs:9:25", "load_user", method, route);
 }
 
 async fn load(pool: Pool, id: i32) -> String {
     users::load_user(&pool, id).await
 }
 
-const USERS_ID: Option<&str> = Some("%2Fusers%2F%7Bid%7D");
-const ADMIN_USERS_ID: Option<&str> = Some("%2Fadmin%2Fusers%2F%7Bid%7D");
-const CARRIED: Option<&str> = Some("%2Fusers%2F%7Bid%7D%2Fcarried");
+const USERS_ID: Option<&str> = Some("/users/{id}");
+const ADMIN_USERS_ID: Option<&str> = Some("/admin/users/{id}");
+const CARRIED: Option<&str> = Some("/users/{id}/carried");
 
 #[tokio::test]
 #[ignore = "needs Postgres with pg_stat_statements; set SQLCOMMENTER_TEST_DATABASE_URL"]
