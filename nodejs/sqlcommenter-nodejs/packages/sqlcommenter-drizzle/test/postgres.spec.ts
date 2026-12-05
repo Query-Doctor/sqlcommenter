@@ -11,23 +11,36 @@ import { after, before, beforeEach, describe, test } from "node:test";
 import assert from "node:assert";
 import { fileURLToPath } from "node:url";
 import type pg from "pg";
+import { withRequestContext } from "../src/http.js";
 import { connectStats, readTags, resetStats, site, stored, url, type Tags } from "./postgres/pg.js";
-import { drivers, type Opened } from "./postgres/drivers.js";
+import { drivers, type Opened, type Sent } from "./postgres/drivers.js";
 import { DDL } from "./postgres/schema.js";
 import {
   countBothConcurrently,
   dropEmptyLines,
   listOrders,
+  loadCustomer,
   orderTotalAfterWait,
   placeOrder,
+  prepareOrdersOfCustomer,
   repriceInTransaction,
 } from "./postgres/app/orders.js";
-import { findCustomer } from "./postgres/app/customers.js";
+import {
+  countCustomersEndingInLineComment,
+  countCustomersEndingInSemicolon,
+  findCustomer,
+  listNamesTaggedByApp,
+} from "./postgres/app/customers.js";
 
 const ORDERS = fileURLToPath(new URL("./postgres/app/orders.ts", import.meta.url));
 const CUSTOMERS = fileURLToPath(new URL("./postgres/app/customers.ts", import.meta.url));
 
 const CUSTOMER_BY_ID = `select "id", "name" from "sqlc_drizzle_customers" where%`;
+
+/** The tags of what the driver sent, for the sent texts matching `pattern` (a RegExp). */
+function sentTags(sent: Sent[], pattern: RegExp): { tags: Tags; params: unknown[] }[] {
+  return sent.filter((s) => pattern.test(s.text)).map((s) => ({ tags: readTags(s.text), params: s.params }));
+}
 
 for (const driver of drivers) {
   describe(`drizzle on ${driver.name} and Postgres`, { skip: !url && "SQLCOMMENTER_PG is not set" }, () => {
@@ -188,6 +201,107 @@ for (const driver of drivers) {
           assert.ok(file.startsWith(`${ORDERS}:`), `${query} names ${file}`);
         }
       }
+    });
+
+    describe("on one pooled connection", () => {
+      let single: Opened;
+      before(async () => {
+        single = await driver.open(url!, 1);
+      });
+      beforeEach(() => {
+        single.sent.length = 0;
+      });
+      after(() => single.close());
+
+      // pg_stat_statements keeps the first text it records for a statement, and two texts that
+      // differ only in their comment are one statement. So this asserts on what the driver sent,
+      // and pins that the stored entry carries the first call site only. On postgres-js, which
+      // caches a prepared statement per text on the connection, each call site prepares its own.
+      test("sends each of two call sites' own tags for the same SQL", async () => {
+        await findCustomer(single.db, 1);
+        await loadCustomer(single.db, 2);
+
+        const sent = sentTags(single.sent, /^select "id", "name" from "sqlc_drizzle_customers" where/);
+        assert.deepStrictEqual(
+          sent.map((s) => [s.tags.file, s.tags.func_name]),
+          [
+            [site(CUSTOMERS, "findCustomer", "select("), "findCustomer"],
+            [site(ORDERS, "loadCustomer", "select("), "loadCustomer"],
+          ],
+        );
+        const first = await storedTags(CUSTOMER_BY_ID);
+        assert.strictEqual(first.func_name, "findCustomer");
+      });
+
+      test("keeps each call site's tags on a connection reused across call sites", async () => {
+        await listOrders(single.db);
+        await findCustomer(single.db, 1);
+        await listOrders(single.db);
+
+        const sites = single.sent
+          .filter((s) => s.text.includes("db_driver="))
+          .map((s) => readTags(s.text).func_name);
+        assert.deepStrictEqual(sites, ["listOrders", "findCustomer", "listOrders"]);
+        assert.strictEqual(
+          (await storedTags(`select "id", "total" from "sqlc_drizzle_orders" where%`)).file,
+          site(ORDERS, "listOrders", "select("),
+        );
+        assert.strictEqual((await storedTags(CUSTOMER_BY_ID)).file, site(CUSTOMERS, "findCustomer", "select("));
+      });
+
+      // A prepared statement is reused, so it carries only its call site's tags, never the
+      // request it happened to run in first.
+      test("sends one text for a prepared statement run in two requests", async () => {
+        const prepared = prepareOrdersOfCustomer(single.db);
+        let first: Promise<unknown> | undefined;
+        let second: Promise<unknown> | undefined;
+        withRequestContext({ route: "/customers/:id/orders", method: "GET" }, () => {
+          first = prepared.execute({ id: 1 });
+        });
+        await first;
+        withRequestContext({ route: "/orders/by-customer/:id", method: "GET" }, () => {
+          second = prepared.execute({ id: 2 });
+        });
+        await second;
+
+        const sent = sentTags(single.sent, /^select "id" from "sqlc_drizzle_orders" where/);
+        assert.strictEqual(sent.length, 2);
+        for (const { tags } of sent) {
+          assert.deepStrictEqual(tags, {
+            db_driver: "drizzle",
+            file: site(ORDERS, "prepareOrdersOfCustomer", "select("),
+            func_name: "prepareOrdersOfCustomer",
+          });
+        }
+      });
+    });
+
+    describe("statement placement", () => {
+      test("tags a statement ending in ';' before the semicolon", async () => {
+        await countCustomersEndingInSemicolon(opened.db);
+
+        const [sent] = opened.sent.filter((s) => s.text.includes("customer_count"));
+        assert.match(sent.text, /^select count\(\*\) as customer_count from sqlc_drizzle_customers\/\*[^;]*\*\/;$/);
+        // pg_stat_statements stores the statement without its `;`, and the comment with it.
+        const tags = await storedTags("%customer_count%");
+        assert.strictEqual(tags.file, site(CUSTOMERS, "countCustomersEndingInSemicolon", "execute("));
+        assert.strictEqual(tags.func_name, "countCustomersEndingInSemicolon");
+      });
+
+      test("leaves a statement already ending in a comment unchanged", async () => {
+        await listNamesTaggedByApp(opened.db);
+
+        assert.deepStrictEqual(await stored(stats, "select name from sqlc_drizzle_customers%"), [
+          "select name from sqlc_drizzle_customers /* app tags */",
+        ]);
+      });
+
+      test("tags a statement ending in a line comment", async () => {
+        await countCustomersEndingInLineComment(opened.db);
+
+        const tags = await storedTags("%named_count%");
+        assert.strictEqual(tags.file, site(CUSTOMERS, "countCustomersEndingInLineComment", "execute("));
+      });
     });
   });
 }
