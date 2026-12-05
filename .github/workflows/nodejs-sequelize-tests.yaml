@@ -34,6 +34,8 @@ jobs:
           --health-retries 15
     env:
       SQLCOMMENTER_PG: postgres:pw@localhost:5432/postgres
+      # Fails the run, rather than skipping the end-to-end tests, when no database is configured.
+      SQLCOMMENTER_REQUIRE_PG: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
