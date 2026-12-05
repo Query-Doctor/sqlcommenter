@@ -99,6 +99,8 @@ public sealed class PostgresEndToEndTests : IDisposable
         Assert.Equal("PostgresEndToEndTests.AnAsyncQueryThatOpensTheConnectionTagsItsCallSite", tags["func_name"]);
     }
 
+    // No lazy-loading test: Dapper maps rows to plain objects and never loads a relation itself.
+
     [Fact]
     public void AnUnbufferedQueryNamesTheLoopThatReadsIt()
     {
