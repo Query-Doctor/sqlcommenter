@@ -197,13 +197,30 @@ public sealed class PostgresEndToEndTests : IDisposable
         Assert.Equal((5, 6), (reader.GetInt32(0), reader.GetInt32(1)));
     }
 
-    private string Recorded(string like)
+    /// <summary>The one text pg_stat_statements holds that contains <paramref name="like"/>.</summary>
+    internal static string Recorded(string like)
     {
-        var rows = _connection.Inner.Query<string>(
+        using var connection = new NpgsqlConnection(ConnectionString.Value);
+        var rows = connection.Query<string>(
             "SELECT query FROM pg_stat_statements WHERE query LIKE @like AND query NOT LIKE '%pg_stat_statements%'",
             new { like = "%" + like + "%" }).ToList();
         Assert.True(rows.Count == 1, string.Join("\n", rows));
         return rows[0];
+    }
+
+    /// <summary>Empties pg_stat_statements, which keeps one text per statement whatever its comment.</summary>
+    internal static void Reset()
+    {
+        using var connection = new NpgsqlConnection(ConnectionString.Value);
+        connection.Execute("SELECT pg_stat_statements_reset()");
+    }
+
+    /// <summary>The connection string, changed by <paramref name="change"/>.</summary>
+    internal static string With(Action<NpgsqlConnectionStringBuilder> change)
+    {
+        var builder = new NpgsqlConnectionStringBuilder(ConnectionString.Value);
+        change(builder);
+        return builder.ConnectionString;
     }
 
     /// <summary>Query Doctor's reading of a trailing SQLCommenter comment (core/src/sql/analyzer.ts).</summary>
@@ -228,7 +245,14 @@ public sealed class PostgresEndToEndTests : IDisposable
         return (first[..match.Index], int.Parse(match.Groups[1].Value));
     }
 
-    private static int Line([CallerLineNumber] int line = 0) => line;
+    /// <summary>Asserts the call site Query Doctor reads from <paramref name="tags"/>: path, line and function.</summary>
+    internal static void AssertCallSite(Dictionary<string, string> tags, string file, int line, string funcName)
+    {
+        Assert.Equal((file, line), CallSite(tags["file"]));
+        Assert.Equal(funcName, tags["func_name"]);
+    }
 
-    private static string ThisFile([CallerFilePath] string file = "") => file;
+    internal static int Line([CallerLineNumber] int line = 0) => line;
+
+    internal static string ThisFile([CallerFilePath] string file = "") => file;
 }
