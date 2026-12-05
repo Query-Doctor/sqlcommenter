@@ -72,7 +72,7 @@ class PostgresTests(TestCase):
             tags = pg.read_tags(pg.recorded(f'%FROM "{table}"%'))
             assert pg.call_site(tags["file"]) == (VIEWS, line)
             assert tags["controller"] == "book-titles"
-            assert tags["route"] == "books/"
+            assert tags["route"] == "/books/"
             assert tags["method"] == "GET"
             # Before 3.12 the author load runs in the comprehension's own <listcomp> frame.
             if sys.version_info >= (3, 12):
@@ -138,7 +138,7 @@ class AsyncPostgresTests(TestCase):
         assert response.content == b"1"
         tags = pg.read_tags(pg.recorded('SELECT COUNT(*)%FROM "django_book"%'))
         assert pg.call_site(tags["file"]) == (VIEWS, line_of(views.book_count, "acount()"))
-        assert (tags["controller"], tags["route"]) == ("book-count", "books/count/")
+        assert (tags["controller"], tags["route"]) == ("book-count", "/books/count/")
 
 
 class AsyncServerTests(TransactionTestCase):
