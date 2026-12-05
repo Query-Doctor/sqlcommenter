@@ -7,11 +7,13 @@ on:
     paths:
       - java/sqlcommenter-java/**
       - java/sqlcommenter-hibernate/**
+      - java/sqlcommenter-mybatis/**
       - .github/workflows/java-spring-tests.yaml
   pull_request:
     paths:
       - java/sqlcommenter-java/**
       - java/sqlcommenter-hibernate/**
+      - java/sqlcommenter-mybatis/**
       - .github/workflows/java-spring-tests.yaml
 
 jobs:
@@ -51,15 +53,19 @@ jobs:
           cache-dependency-path: |
             java/sqlcommenter-java/pom.xml
             java/sqlcommenter-hibernate/pom.xml
+            java/sqlcommenter-mybatis/pom.xml
       # Service containers take no command line, so pg_stat_statements is loaded with ALTER SYSTEM and a restart.
       - run: |
           docker exec ${{ job.services.postgres.id }} psql -U postgres -c "ALTER SYSTEM SET shared_preload_libraries = 'pg_stat_statements'"
           docker restart ${{ job.services.postgres.id }}
           until docker exec ${{ job.services.postgres.id }} pg_isready -U postgres; do sleep 1; done
           docker exec ${{ job.services.postgres.id }} psql -U postgres -c "CREATE EXTENSION pg_stat_statements"
-      # The end-to-end tests run sqlcommenter-hibernate, which is not published. Retries on HTTP 429
-      # from Maven Central are raised on the command line here, and by .mvn/maven.config below.
+      # The end-to-end tests run sqlcommenter-hibernate and sqlcommenter-mybatis, which are not
+      # published. Retries on HTTP 429 from Maven Central are raised on the command line here, and
+      # by .mvn/maven.config below.
       - run: mvn -B -Daether.connector.http.retryHandler.count=10 install -DskipTests
         working-directory: ./java/sqlcommenter-hibernate
+      - run: mvn -B -Daether.connector.http.retryHandler.count=10 install -DskipTests
+        working-directory: ./java/sqlcommenter-mybatis
       - run: mvn -B test -P'${{ matrix.boot }}'
         working-directory: ./java/sqlcommenter-java
