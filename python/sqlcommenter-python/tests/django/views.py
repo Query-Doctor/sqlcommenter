@@ -38,3 +38,8 @@ def book_titles(request):
 async def book_count(request):
     count = await Book.objects.acount()
     return HttpResponse(str(count))
+
+
+def home_prepared(request):
+    list(Author.objects.using('prepared').filter(name='Ursula'))
+    return HttpResponse()
