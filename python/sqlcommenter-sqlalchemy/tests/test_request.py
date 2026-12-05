@@ -5,6 +5,7 @@ SQLCOMMENTER_PG as in test_postgres.py.
 """
 import asyncio
 import os
+import threading
 import uuid
 
 import pytest
@@ -14,18 +15,23 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from sqlcommenter_sqlalchemy import instrument
 from sqlcommenter_sqlalchemy._request import request_tags
 
-from .test_postgres import PG, call_site, read_tags, recorded
+from .test_postgres import PG, call_site, qualname, read_tags, recorded, site
+from .test_statements import prepared_statements
 
 pytest.importorskip("query_doctor_sqlcommenter")
 needs_pg = pytest.mark.skipif(not PG, reason="SQLCOMMENTER_PG is not set")
 HERE = os.path.abspath(__file__)
 
 
+def reset_pg_stat_statements():
+    with sa.create_engine(f"postgresql+psycopg2://{PG}").connect() as conn:
+        conn.exec_driver_sql("SELECT pg_stat_statements_reset()")
+
+
 @pytest.fixture(autouse=True)
 def fresh_pg_stat_statements():
     if PG:
-        with sa.create_engine(f"postgresql+psycopg2://{PG}").connect() as conn:
-            conn.exec_driver_sql("SELECT pg_stat_statements_reset()")
+        reset_pg_stat_statements()
 
 
 def stored_tags(marker):
@@ -56,6 +62,7 @@ def test_a_flask_view_sends_its_route_controller_and_method():
     assert (tags["route"], tags["controller"], tags["method"]) == ("/orders/<int:order_id>", "update_order", "POST")
     assert tags["framework"].startswith("flask:")
     assert call_site(tags["file"]) == (HERE, update_order.__code__.co_firstlineno + 3)
+    assert tags["func_name"] == qualname(update_order)
 
 
 @needs_pg
@@ -95,3 +102,196 @@ def test_a_fastapi_endpoint_sends_its_route_controller_and_method():
         assert (tags["route"], tags["controller"], tags["method"]) == (route, endpoint.__name__, "GET")
         assert tags["framework"].startswith("fastapi:")
         assert call_site(tags["file"]) == (HERE, endpoint.__code__.co_firstlineno + 4)
+        assert tags["func_name"] == qualname(endpoint)
+
+
+@needs_pg
+def test_a_query_after_a_request_has_ended_sends_no_request_keys():
+    flask = pytest.importorskip("flask")
+    engine = instrument(sa.create_engine(f"postgresql+psycopg://{PG}"))
+    marker = f"m_{uuid.uuid4().hex}"
+    app = flask.Flask(__name__)
+
+    @app.get("/health")
+    def health():
+        return "ok"
+
+    assert app.test_client().get("/health").text == "ok"
+    with engine.connect() as conn:
+        conn.execute(sa.text(f"SELECT 1 AS {marker}"))  # site: outside-request
+    assert stored_tags(marker) == {
+        "db_driver": "sqlalchemy",
+        "file": site(HERE, "outside-request", "conn.execute"),
+        "func_name": qualname(test_a_query_after_a_request_has_ended_sends_no_request_keys),
+    }
+
+
+@needs_pg
+def test_one_call_site_reached_from_two_flask_routes_sends_each_route():
+    flask = pytest.importorskip("flask")
+    engine = instrument(sa.create_engine(f"postgresql+psycopg://{PG}"))
+    marker = f"m_{uuid.uuid4().hex}"
+    app = flask.Flask(__name__)
+
+    def count_orders():
+        with engine.connect() as conn:
+            return conn.execute(sa.text(f"SELECT 0 AS {marker}")).scalar()  # site: two-flask-routes
+
+    @app.get("/customers/<int:customer_id>/orders")
+    def customer_orders(customer_id):
+        return {"count": count_orders()}
+
+    @app.get("/stores/<slug>/orders")
+    def store_orders(slug):
+        return {"count": count_orders()}
+
+    # The comment does not change the queryid, so pg_stat_statements keeps only the
+    # first text; each request is read before the next one is sent.
+    client = app.test_client()
+    seen = []
+    for path in ("/customers/3/orders", "/stores/north/orders"):
+        assert client.get(path).json == {"count": 0}
+        tags = stored_tags(marker)
+        seen.append((tags["route"], tags["controller"], tags["method"]))
+        assert tags["file"] == site(HERE, "two-flask-routes", "conn.execute")
+        assert tags["func_name"] == qualname(count_orders)
+        reset_pg_stat_statements()
+    assert seen == [
+        ("/customers/<int:customer_id>/orders", "customer_orders", "GET"),
+        ("/stores/<slug>/orders", "store_orders", "GET"),
+    ]
+
+
+@needs_pg
+def test_a_prepared_statement_is_not_shared_between_two_routes():
+    # SQLAlchemy's asyncpg dialect keeps each connection's prepared statements across
+    # requests, keyed by text. psycopg drops its own at every rollback, so it has none to share.
+    pytest.importorskip("fastapi")
+    import httpx
+    from fastapi import FastAPI
+    from query_doctor_sqlcommenter.fastapi import SQLCommenterMiddleware
+
+    marker = f"m_{uuid.uuid4().hex}"
+    statement = sa.select(sa.literal_column("0").label(marker)).where(sa.bindparam("v", type_=sa.Integer) > 0)
+    app = FastAPI()
+    app.add_middleware(SQLCommenterMiddleware)
+    state = {}
+
+    async def count_orders():
+        async with state["engine"].connect() as conn:
+            return (await conn.execute(statement, {"v": 1})).scalar()  # site: prepared-routes
+
+    @app.get("/customers/{customer_id}/orders")
+    async def customer_orders(customer_id: int):
+        return {"count": await count_orders()}
+
+    @app.get("/stores/{slug}/orders")
+    async def store_orders(slug: str):
+        return {"count": await count_orders()}
+
+    async def main():
+        # One pooled connection, so both routes go through one statement cache.
+        state["engine"] = instrument(create_async_engine(f"postgresql+asyncpg://{PG}", pool_size=1, max_overflow=0))
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            for path in ("/customers/3/orders", "/stores/north/orders") * 2:
+                assert (await client.get(path)).json() == {"count": 0}
+        async with state["engine"].connect() as conn:
+            texts = await conn.run_sync(prepared_statements, marker)
+        await state["engine"].dispose()
+        return texts
+
+    texts = asyncio.run(main())
+    routes = sorted(read_tags(text)["route"] for text in texts)
+    assert routes == ["/customers/{customer_id}/orders", "/stores/{slug}/orders"]
+    assert {read_tags(text)["file"] for text in texts} == {site(HERE, "prepared-routes", "await conn.execute")}
+
+
+@needs_pg
+def test_concurrent_fastapi_requests_on_two_routes_keep_their_own_route():
+    pytest.importorskip("fastapi")
+    import httpx
+    from fastapi import FastAPI
+    from query_doctor_sqlcommenter.fastapi import SQLCommenterMiddleware
+
+    marker = f"m_{uuid.uuid4().hex}"
+    app = FastAPI()
+    app.add_middleware(SQLCommenterMiddleware)
+    state = {}
+
+    async def run(sql):
+        # Both requests are inside the middleware before either one queries.
+        state["arrived"] += 1
+        if state["arrived"] == 2:
+            state["both_in"].set()
+        await state["both_in"].wait()
+        async with state["engine"].connect() as conn:
+            return (await conn.execute(sa.text(sql))).scalar()  # site: concurrent-fastapi
+
+    @app.get("/orders/{order_id}")
+    async def show_order(order_id: int):
+        return {"id": await run(f"SELECT {order_id} AS {marker}_orders")}
+
+    @app.get("/carts/{cart_id}")
+    async def show_cart(cart_id: int):
+        return {"id": await run(f"SELECT {cart_id}, 0 AS {marker}_carts")}
+
+    async def main():
+        # Built inside the loop: on Python 3.9 an asyncio.Event binds to the current loop.
+        state.update(arrived=0, both_in=asyncio.Event())
+        state["engine"] = instrument(create_async_engine(f"postgresql+asyncpg://{PG}"))
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            responses = await asyncio.gather(client.get("/orders/7"), client.get("/carts/3"))
+        await state["engine"].dispose()
+        return [r.json() for r in responses]
+
+    assert asyncio.run(main()) == [{"id": 7}, {"id": 3}]
+    requests = (("orders", show_order, "/orders/{order_id}"), ("carts", show_cart, "/carts/{cart_id}"))
+    for suffix, endpoint, route in requests:
+        tags = stored_tags(f"{marker}_{suffix}")
+        assert (tags["route"], tags["controller"], tags["method"]) == (route, endpoint.__name__, "GET")
+        assert tags["file"] == site(HERE, "concurrent-fastapi", "await conn.execute")
+        assert tags["func_name"] == qualname(run)
+
+
+@needs_pg
+def test_concurrent_flask_requests_on_two_routes_keep_their_own_route():
+    flask = pytest.importorskip("flask")
+    engine = instrument(sa.create_engine(f"postgresql+psycopg2://{PG}"))
+    marker = f"m_{uuid.uuid4().hex}"
+    app = flask.Flask(__name__)
+    both_in = threading.Barrier(2, timeout=10)
+
+    def run(sql):
+        # Both requests are inside their views before either one queries.
+        both_in.wait()
+        with engine.connect() as conn:
+            return conn.execute(sa.text(sql)).scalar()  # site: concurrent-flask
+
+    @app.get("/orders/<int:order_id>")
+    def show_order(order_id):
+        return {"id": run(f"SELECT {order_id} AS {marker}_orders")}
+
+    @app.get("/carts/<int:cart_id>")
+    def show_cart(cart_id):
+        return {"id": run(f"SELECT {cart_id}, 0 AS {marker}_carts")}
+
+    responses = {}
+
+    def get(path):
+        responses[path] = app.test_client().get(path).json
+
+    threads = [threading.Thread(target=get, args=(path,)) for path in ("/orders/7", "/carts/3")]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert responses == {"/orders/7": {"id": 7}, "/carts/3": {"id": 3}}
+    requests = (("orders", show_order, "/orders/<int:order_id>"), ("carts", show_cart, "/carts/<int:cart_id>"))
+    for suffix, endpoint, route in requests:
+        tags = stored_tags(f"{marker}_{suffix}")
+        assert (tags["route"], tags["controller"], tags["method"]) == (route, endpoint.__name__, "GET")
+        assert tags["file"] == site(HERE, "concurrent-flask", "conn.execute")
+        assert tags["func_name"] == qualname(run)
+
