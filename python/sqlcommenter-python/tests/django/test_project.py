@@ -307,7 +307,7 @@ def test_a_request_names_the_view_line_and_framework_queries_name_none(project, 
     assert session_insert["controller"] == "books"
 
 
-@pytest.mark.skipif(find_spec("celery") is None, reason="celery is not installed")
+@pytest.mark.skipif(find_spec("celery") is None and not pg.REQUIRED, reason="celery is not installed")
 def test_a_celery_task_names_its_own_line(project, migrated):
     pg.reset()
     assert project.run("worker.py").strip() == "1"

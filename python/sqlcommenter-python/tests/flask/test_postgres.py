@@ -157,7 +157,7 @@ shared = None
 def test_prepared_statements_are_kept_apart_per_route():
     # psycopg2 never prepares.
     global shared
-    pytest.importorskip("psycopg")
+    pg.importorskip("psycopg")
     shared = commenter_connection("psycopg")
     try:
         client = app.test_client()

@@ -112,7 +112,7 @@ def test_a_query_in_an_endpoint_carries_the_route_and_the_endpoint_line(driver):
 
 
 def test_a_query_in_an_async_endpoint_carries_the_route_and_the_endpoint_line():
-    pytest.importorskip("psycopg")
+    pg.importorskip("psycopg")
     with TestClient(app) as client:
         assert client.get("/async-carts/3").json() == {"id": 3}
     tags = pg.read_tags(pg.recorded(f"%{MARKER}_cart%"))
@@ -163,7 +163,7 @@ def test_concurrent_requests_on_worker_threads_keep_their_own_route(driver):
 
 
 def test_concurrent_async_requests_keep_their_own_route():
-    pytest.importorskip("psycopg")
+    pg.importorskip("psycopg")
 
     async def both():
         global meeting

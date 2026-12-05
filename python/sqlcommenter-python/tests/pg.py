@@ -2,6 +2,8 @@
 
 The end-to-end tests need a Postgres with pg_stat_statements loaded, named in
 SQLCOMMENTER_PG as `user:password@host:port/db`; without it they are skipped.
+CI sets SQLCOMMENTER_REQUIRE_PG, under which a missing database or a missing
+package a test needs fails the run instead (see tests/conftest.py).
 """
 import importlib
 import inspect
@@ -13,7 +15,15 @@ from urllib.parse import unquote
 import pytest
 
 PG = os.environ.get("SQLCOMMENTER_PG")
+REQUIRED = bool(os.environ.get("SQLCOMMENTER_REQUIRE_PG"))
 needs_pg = pytest.mark.skipif(not PG, reason="SQLCOMMENTER_PG is not set")
+
+
+def importorskip(name):
+    """pytest.importorskip, except that CI, which installs what the tests need, fails instead."""
+    if REQUIRED:
+        return importlib.import_module(name)
+    return pytest.importorskip(name)
 
 
 def connect_params():
