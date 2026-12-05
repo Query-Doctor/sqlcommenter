@@ -43,15 +43,23 @@ public sealed class PostgresEndToEndTests : IDisposable
             return;
         }
         _db = Context(ConnectionString.Value);
-        Execute("DELETE FROM sqlc_ef_customer WHERE id > 2");
-        // pg_stat_statements keeps one text per queryid, and comments don't change the queryid,
-        // so without a reset an earlier test's text could stand in for this one's.
-        Execute("SELECT pg_stat_statements_reset()");
+        Fresh();
     }
+
+    /// <summary>
+    /// Puts back the two customers, and empties pg_stat_statements: it keeps one text per
+    /// queryid, and comments don't change the queryid, so an earlier test's text could stand in
+    /// for this one's.
+    /// </summary>
+    internal static void Fresh() => Execute("""
+        DELETE FROM sqlc_ef_customer WHERE id > 2;
+        UPDATE sqlc_ef_customer SET name = CASE id WHEN 1 THEN 'a' ELSE 'b' END;
+        SELECT pg_stat_statements_reset();
+        """);
 
     public void Dispose() => _db?.Dispose();
 
-    private static ShopContext Context(string connectionString)
+    internal static ShopContext Context(string connectionString)
     {
         var options = new DbContextOptionsBuilder<ShopContext>().UseNpgsql(connectionString);
         options.AddSqlCommenter();
@@ -272,7 +280,14 @@ public sealed class PostgresEndToEndTests : IDisposable
         return (first[..match.Index], int.Parse(match.Groups[1].Value));
     }
 
-    private static int Line([CallerLineNumber] int line = 0) => line;
+    /// <summary>Asserts the call site Query Doctor reads from <paramref name="tags"/>: path, line and function.</summary>
+    internal static void AssertCallSite(Dictionary<string, string> tags, string file, int line, string funcName)
+    {
+        Assert.Equal((file, line), CallSite(tags["file"]));
+        Assert.Equal(funcName, tags["func_name"]);
+    }
 
-    private static string ThisFile([CallerFilePath] string file = "") => file;
+    internal static int Line([CallerLineNumber] int line = 0) => line;
+
+    internal static string ThisFile([CallerFilePath] string file = "") => file;
 }
