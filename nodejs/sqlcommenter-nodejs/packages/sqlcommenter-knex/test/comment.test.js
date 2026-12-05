@@ -16,7 +16,7 @@
 
 const { wrapMainKnex } = require('../index');
 const chai = require("chai");
-const { context, trace } = require('@opentelemetry/api');
+const { context, createTraceState, trace } = require('@opentelemetry/api');
 const { NodeTracerProvider } = require('@opentelemetry/node');
 const { AsyncHooksContextManager } = require('@opentelemetry/context-async-hooks');
 const { InMemorySpanExporter, SimpleSpanProcessor } = require('@opentelemetry/tracing');
@@ -154,5 +154,17 @@ describe("With OpenTelemetry tracing", () => {
                 done();
             });
         });
+    });
+
+    it('A span context with a trace state should produce `tracestate`', async () => {
+        const spanContext = {
+            traceId: '5bd66ef5095369c7b0d1f8f4bd33716a',
+            spanId: 'c532cb4098ac3dd2',
+            traceFlags: 1,
+            traceState: createTraceState('congo=t61rcWkgMzE,rojo=00f067aa0ba902b7'),
+        };
+        const got = await context.with(trace.setSpanContext(context.active(), spanContext), () =>
+            fakeKnex.Client.prototype.query(null, { sql: 'SELECT * FROM foo' }));
+        expect(got.sql).equals("SELECT * FROM foo /*db_driver='knex%3Afake%3A0.0.1',traceparent='00-5bd66ef5095369c7b0d1f8f4bd33716a-c532cb4098ac3dd2-01',tracestate='congo%3Dt61rcWkgMzE%2Crojo%3D00f067aa0ba902b7'*/");
     });
 });
