@@ -41,10 +41,7 @@ opentelemetry = ["opentelemetry-api>=1.0"]
 test = ["pytest"]
 
 [tool.setuptools.packages.find]
-include = ["google.cloud.sqlcommenter*"]
-# The import path stays google.cloud.sqlcommenter, so upgrading needs no code change. google and
-# google.cloud are namespace packages shared with other google-* distributions.
-namespaces = true
+include = ["query_doctor_sqlcommenter*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

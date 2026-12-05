@@ -22,9 +22,9 @@ from asgiref.sync import iscoroutinefunction, markcoroutinefunction
 from django.conf import settings
 from django.db import connections
 from django.db.backends.signals import connection_created
-from google.cloud.sqlcommenter import comment_sql
-from google.cloud.sqlcommenter._caller import find_caller
-from google.cloud.sqlcommenter.opentelemetry import get_opentelemetry_values
+from query_doctor_sqlcommenter import comment_sql
+from query_doctor_sqlcommenter._caller import find_caller
+from query_doctor_sqlcommenter.opentelemetry import get_opentelemetry_values
 
 django_version = django.get_version()
 

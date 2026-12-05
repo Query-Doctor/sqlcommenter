@@ -105,10 +105,10 @@ with start_worker(app, perform_ping_check=False):
 
 SETTINGS = """
 
-INSTALLED_APPS += ["google.cloud.sqlcommenter.django", "catalog"]
+INSTALLED_APPS += ["query_doctor_sqlcommenter.django", "catalog"]
 MIDDLEWARE.insert(
     MIDDLEWARE.index("django.contrib.sessions.middleware.SessionMiddleware"),
-    "google.cloud.sqlcommenter.django.middleware.SqlCommenter",
+    "query_doctor_sqlcommenter.django.middleware.SqlCommenter",
 )
 ALLOWED_HOSTS = ["127.0.0.1"]
 DATABASES = {
@@ -127,7 +127,7 @@ DATABASES = {
 MIDDLEWARE_ONLY_SETTINGS = """\
 from .settings import *  # noqa: F401,F403
 
-INSTALLED_APPS = [app for app in INSTALLED_APPS if app != "google.cloud.sqlcommenter.django"]  # noqa: F405
+INSTALLED_APPS = [app for app in INSTALLED_APPS if app != "query_doctor_sqlcommenter.django"]  # noqa: F405
 """
 
 

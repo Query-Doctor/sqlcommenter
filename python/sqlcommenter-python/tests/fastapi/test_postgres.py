@@ -5,7 +5,7 @@ import uuid
 import fastapi
 import pytest
 from fastapi import FastAPI
-from google.cloud.sqlcommenter.fastapi import SQLCommenterMiddleware
+from query_doctor_sqlcommenter.fastapi import SQLCommenterMiddleware
 from starlette.testclient import TestClient
 
 from .. import pg
@@ -47,7 +47,7 @@ def test_a_query_in_an_endpoint_carries_the_route_and_the_endpoint_line():
 @app.get("/carts/{cart_id}")
 async def show_cart(cart_id: int):
     import psycopg
-    from google.cloud.sqlcommenter.psycopg.extension import CommenterCursorFactory
+    from query_doctor_sqlcommenter.psycopg.extension import CommenterCursorFactory
 
     factory = CommenterCursorFactory(base=psycopg.AsyncCursor)
     async with await psycopg.AsyncConnection.connect(cursor_factory=factory, **pg.connect_params()) as conn:

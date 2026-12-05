@@ -14,7 +14,7 @@ from sqlcommenter_peewee._request import request_tags
 
 from .test_postgres import PEEWEE_4, PG, call_site, connect_params, database, read_tags, recorded
 
-pytest.importorskip("google.cloud.sqlcommenter")
+pytest.importorskip("query_doctor_sqlcommenter")
 needs_pg = pytest.mark.skipif(not PG, reason="SQLCOMMENTER_PG is not set")
 HERE = os.path.abspath(__file__)
 REQUEST_KEYS = {"controller", "framework", "method", "route"}
@@ -115,7 +115,7 @@ def test_a_fastapi_endpoint_sends_its_route_controller_and_method():
 
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from google.cloud.sqlcommenter.fastapi import SQLCommenterMiddleware
+    from query_doctor_sqlcommenter.fastapi import SQLCommenterMiddleware
 
     db = database("psycopg")
     suffix = uuid.uuid4().hex[:12]

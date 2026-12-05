@@ -1,10 +1,10 @@
 """Builds the comment for the psycopg2 and psycopg cursor factories."""
 
-from google.cloud.sqlcommenter import comment_sql
-from google.cloud.sqlcommenter._caller import find_caller
-from google.cloud.sqlcommenter.fastapi import get_fastapi_info
-from google.cloud.sqlcommenter.flask import get_flask_info
-from google.cloud.sqlcommenter.opentelemetry import get_opentelemetry_values
+from query_doctor_sqlcommenter import comment_sql
+from query_doctor_sqlcommenter._caller import find_caller
+from query_doctor_sqlcommenter.fastapi import get_fastapi_info
+from query_doctor_sqlcommenter.flask import get_flask_info
+from query_doctor_sqlcommenter.opentelemetry import get_opentelemetry_values
 
 
 def get_framework_info():

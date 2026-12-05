@@ -17,7 +17,7 @@
 
 import psycopg2
 import psycopg2.extensions
-from google.cloud.sqlcommenter._cursor import CursorTagger
+from query_doctor_sqlcommenter._cursor import CursorTagger
 
 _DRIVER_INFO = dict(
     db_driver='psycopg2:%s' % psycopg2.__version__,

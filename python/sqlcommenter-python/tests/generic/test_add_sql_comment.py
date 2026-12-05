@@ -16,7 +16,7 @@
 
 from unittest import TestCase
 
-from google.cloud.sqlcommenter import add_sql_comment, comment_sql
+from query_doctor_sqlcommenter import add_sql_comment, comment_sql
 
 
 class AddSqlCommentTests(TestCase):

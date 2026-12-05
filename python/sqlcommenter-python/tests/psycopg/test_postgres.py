@@ -6,7 +6,7 @@ import uuid
 
 import psycopg
 import pytest
-from google.cloud.sqlcommenter.psycopg.extension import CommenterCursorFactory
+from query_doctor_sqlcommenter.psycopg.extension import CommenterCursorFactory
 from psycopg import sql
 
 from .. import pg

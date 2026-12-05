@@ -41,7 +41,7 @@ and `framework`. This package does not depend on it; without it there are no req
 
 ```python
 from fastapi import FastAPI
-from google.cloud.sqlcommenter.fastapi import SQLCommenterMiddleware
+from query_doctor_sqlcommenter.fastapi import SQLCommenterMiddleware
 
 app = FastAPI()
 app.add_middleware(SQLCommenterMiddleware)

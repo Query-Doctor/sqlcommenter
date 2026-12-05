@@ -18,7 +18,7 @@ import json
 from importlib.metadata import version
 
 import pytest
-from google.cloud.sqlcommenter.flask import get_flask_info
+from query_doctor_sqlcommenter.flask import get_flask_info
 
 from .app import app
 
