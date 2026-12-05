@@ -313,11 +313,14 @@ final class PostgresEndToEndTest extends TestCase
 
     public function testATrailingSemicolonStaysLast(): void
     {
+        $line = __LINE__ + 1;
         Capsule::select('SELECT 1 AS m_semicolon;');
 
         $text = self::recorded('m_semicolon');
         $this->assertStringContainsString('m_semicolon/*', $text);
-        $this->assertArrayHasKey('file', self::readTags($text));
+        $tags = self::readTags($text);
+        $this->assertSame([__FILE__, $line], self::callSite($tags['file']));
+        $this->assertSame('PostgresEndToEndTest.testATrailingSemicolonStaysLast', $tags['func_name']);
     }
 
     public function testAStatementThatAlreadyEndsInACommentIsSentUnchanged(): void
@@ -325,6 +328,16 @@ final class PostgresEndToEndTest extends TestCase
         Capsule::select("SELECT 1 AS m_own_comment /*mine='1'*/");
 
         $this->assertSame(['mine' => '1'], self::readTags(self::recorded('m_own_comment')));
+    }
+
+    public function testAStatementTheFrameworkSendsOnItsOwnNamesNoFile(): void
+    {
+        // Under PHPUnit a test method is always on the stack, so the framework's own statement
+        // is sent from a separate process whose only file outside vendor/ is its entry script.
+        exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__DIR__ . '/Fixtures/public/index.php') . ' 2>&1', $output, $status);
+        $this->assertSame(0, $status, implode("\n", $output));
+
+        $this->assertSame(['db_driver' => 'eloquent'], self::readTags(self::recorded('from pg_class c, pg_namespace n')));
     }
 
     public function testTheQueryLogKeepsTheStatementAsWritten(): void
