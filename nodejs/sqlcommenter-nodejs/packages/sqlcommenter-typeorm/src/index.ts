@@ -111,7 +111,10 @@ export function traceCaller(): CallerInfo | undefined {
   }
   const caller = callerFromStack(
     new Error().stack,
-    callSites?.map((callSite) => callSite.getFileName() ?? undefined),
+    callSites?.map((callSite) => ({
+      file: callSite.getFileName() ?? undefined,
+      functionName: callSite.getFunctionName() ?? undefined,
+    })),
   );
   if (key !== undefined) {
     if (callerCache.size >= CALLER_CACHE_MAX) {
@@ -127,10 +130,13 @@ export function _resetCallerCache() {
   callerCache.clear();
 }
 
+/** What V8 knows of a frame before formatting: the file it ran and the function's own name. */
+export type RawFrame = { file?: string; functionName?: string };
+
 /**
  * @internal Exported for testing only.
  * `stack` is an Error built in `traceCaller`, so its second line is `traceCaller`'s own frame.
- * `ranFiles` holds, for each frame below that one, the file V8 ran it from.
+ * `rawFrames` holds, for each frame below that one, what V8 knows of it before formatting.
  *
  * Under source maps the formatted stack names a frame's source file, which a library's map can
  * place outside `node_modules`: TypeORM 1.x maps `node_modules/typeorm/query-builder/*.js` to
@@ -138,10 +144,7 @@ export function _resetCallerCache() {
  * the app's only when neither the file V8 ran nor its source file belongs to a library; the
  * second still matters when a bundle puts the libraries into the app's own file.
  */
-export function callerFromStack(
-  stack: string | undefined,
-  ranFiles?: (string | undefined)[],
-): CallerInfo | undefined {
+export function callerFromStack(stack: string | undefined, rawFrames?: RawFrame[]): CallerInfo | undefined {
   if (!stack) {
     return;
   }
@@ -150,19 +153,24 @@ export function callerFromStack(
   // Each formatted frame is one line, in the order of the raw frames. A formatter that breaks
   // that pairing leaves the formatted frames as the only evidence.
   const paired =
-    ranFiles !== undefined &&
-    stackLines.length === Math.min(ranFiles.length, Math.max(Error.stackTraceLimit - 1, 0));
-  const methodCaller = stackLines.find((line, index) => {
-    const ranFile = paired ? ranFiles[index] : undefined;
+    rawFrames !== undefined &&
+    stackLines.length === Math.min(rawFrames.length, Math.max(Error.stackTraceLimit - 1, 0));
+  const index = stackLines.findIndex((line, index) => {
+    const ranFile = paired ? rawFrames[index].file : undefined;
     return isValidCaller(line) && !(ranFile !== undefined && isLibraryPath(ranFile));
   });
-  if (!methodCaller) {
+  if (index < 0) {
     return;
   }
+  const methodCaller = stackLines[index];
   const match = methodCaller.match(filepathRegex);
-  if (match) {
-    return { file: resolveFilePath(match[1]), symbol: extractSymbol(methodCaller) };
+  if (!match) {
+    return;
   }
+  // V8 prints a function with no name of its own after the object it was called on: an arrow
+  // passed to setTimeout prints as `Timeout._onTimeout`, which names Node's timer, not the app.
+  const unnamed = paired && !rawFrames[index].functionName;
+  return { file: resolveFilePath(match[1]), symbol: unnamed ? undefined : extractSymbol(methodCaller) };
 }
 
 const WellKnownFields = {
