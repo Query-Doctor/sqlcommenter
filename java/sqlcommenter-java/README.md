@@ -73,10 +73,12 @@ Java 17 or later. Tested with Spring Boot 4.1 (Spring Framework 7, Hibernate 7.4
 
 ## Tests
 
-The end-to-end tests run sqlcommenter-hibernate, which is not published, so install it first:
+The end-to-end tests run sqlcommenter-hibernate and sqlcommenter-mybatis, which are not
+published, so install them first:
 
 ```shell
 (cd ../sqlcommenter-hibernate && mvn install -DskipTests)
+(cd ../sqlcommenter-mybatis && mvn install -DskipTests)
 mvn test          # Spring Boot 4.x
 mvn test -Pboot3  # Spring Boot 3.5
 ```
