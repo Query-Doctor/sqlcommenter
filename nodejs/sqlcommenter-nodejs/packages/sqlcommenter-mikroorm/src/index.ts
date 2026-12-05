@@ -67,6 +67,11 @@ function extractSymbol(frame: string): string | undefined {
   return symbol;
 }
 
+// Node keeps 10 frames by default. For a lazy `Collection.load()` on Postgres the app's frame
+// is the 15th on the stack `traceCaller` reads (measured on MikroORM 6.6), so it was cut off;
+// 32 leaves room for hooks and nested ORM calls. An app that set a higher limit keeps its own.
+const STACK_TRACE_LIMIT = 32;
+
 // Formatting a stack is the expensive step: under `--enable-source-maps`, Node maps every frame
 // through its source map. The raw call sites V8 captures are unmapped and cheap to read, and one
 // raw stack always formats to the same text, so the caller is resolved once per distinct raw
@@ -100,18 +105,26 @@ function rawStackKey(): string | undefined {
 }
 
 export function traceCaller(): CallerInfo | undefined {
-  const key = rawStackKey();
-  if (key !== undefined && callerCache.has(key)) {
-    return callerCache.get(key);
+  const previousLimit = Error.stackTraceLimit;
+  if (!(previousLimit >= STACK_TRACE_LIMIT)) {
+    Error.stackTraceLimit = STACK_TRACE_LIMIT;
   }
-  const caller = callerFromStack(new Error().stack);
-  if (key !== undefined) {
-    if (callerCache.size >= CALLER_CACHE_MAX) {
-      callerCache.clear();
+  try {
+    const key = rawStackKey();
+    if (key !== undefined && callerCache.has(key)) {
+      return callerCache.get(key);
     }
-    callerCache.set(key, caller);
+    const caller = callerFromStack(new Error().stack);
+    if (key !== undefined) {
+      if (callerCache.size >= CALLER_CACHE_MAX) {
+        callerCache.clear();
+      }
+      callerCache.set(key, caller);
+    }
+    return caller;
+  } finally {
+    Error.stackTraceLimit = previousLimit;
   }
-  return caller;
 }
 
 /** @internal Exposed for testing only */
