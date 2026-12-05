@@ -199,6 +199,7 @@ def test_an_orm_lazy_load_tags_the_attribute_access():
         assert call_site(read_tags(select_text)["file"]) == (HERE, query_line)
         load_file = read_tags(load_text)["file"]
         assert call_site(load_file) == (HERE, load_line)
+        assert read_tags(load_text)["func_name"] == qualname(test_an_orm_lazy_load_tags_the_attribute_access)
         if sys.version_info >= (3, 11):
             # The column of `order.customer`, counted from 1 like the Node packages.
             line_text = open(HERE).read().splitlines()[load_line - 1]
