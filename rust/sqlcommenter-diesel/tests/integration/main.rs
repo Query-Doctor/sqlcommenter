@@ -2,9 +2,12 @@
 //! diesel's blocking `PgConnection` and diesel-async's `AsyncPgConnection`, then reads back the
 //! statement texts Postgres prepared and recorded.
 //!
+//! No lazy-loading test: diesel loads no relation implicitly; `belonging_to` is a query the app
+//! writes, and tags, like any other.
+//!
 //! Needs a database where `pg_stat_statements` is installed, and libpq to link diesel:
-//! `SQLCOMMENTER_TEST_DATABASE_URL=postgres://postgres@127.0.0.1:49792/pilot_rust_diesel \
-//!  cargo test --test integration -- --ignored`
+//! `SQLCOMMENTER_TEST_DATABASE_URL=postgres://postgres:pw@127.0.0.1:5432/postgres \
+//!  cargo test --test integration -- --include-ignored`
 
 mod orders;
 mod users;
@@ -14,6 +17,7 @@ use std::collections::BTreeMap;
 use diesel::prelude::{Connection, PgConnection, QueryableByName};
 use diesel::sql_types::Text;
 use diesel_async::{AsyncConnection, AsyncPgConnection};
+use sqlcommenter_test_support::{database_url, tags};
 
 pub mod schema {
     diesel::table! {
@@ -30,17 +34,6 @@ pub mod schema {
             total -> Integer,
         }
     }
-}
-
-fn database_url() -> String {
-    std::env::var("SQLCOMMENTER_TEST_DATABASE_URL")
-        .expect("set SQLCOMMENTER_TEST_DATABASE_URL to a database with pg_stat_statements")
-}
-
-fn tag_value<'a>(sql: &'a str, key: &str) -> Option<&'a str> {
-    let start = sql.find(&format!("{key}='"))? + key.len() + 2;
-    let len = sql[start..].find('\'')?;
-    Some(&sql[start..start + len])
 }
 
 #[derive(QueryableByName)]
@@ -68,21 +61,26 @@ async fn texts_async(conn: &mut AsyncPgConnection, sql: &str) -> Vec<String> {
         .collect()
 }
 
-/// Maps each prepared statement's `func_name` to its `file`.
+/// Maps each statement's decoded `func_name` to its `file`, checking it has exactly one
+/// comment, from diesel.
 fn files_by_func(statements: &[String]) -> BTreeMap<String, String> {
     statements
         .iter()
         .map(|sql| {
-            (
-                tag_value(sql, "func_name").expect("func_name").to_owned(),
-                tag_value(sql, "file").expect("file").to_owned(),
-            )
+            let tags = tags(sql);
+            assert_eq!(tags["db_driver"], "diesel", "{sql}");
+            assert_eq!(sql.matches("/*").count(), 1, "exactly one comment: {sql}");
+            assert!(sql.ends_with("*/"), "{sql}");
+            (tags["func_name"].clone(), tags["file"].clone())
         })
         .collect()
 }
 
-fn starts_with_file(file: &str, name: &str) -> bool {
-    file.starts_with(&format!("tests%2Fintegration%2F{name}%3A"))
+fn sites(expected: &[(&str, &str)]) -> BTreeMap<String, String> {
+    expected
+        .iter()
+        .map(|(func, file)| ((*func).to_owned(), format!("tests/integration/{file}")))
+        .collect()
 }
 
 #[tokio::test]
@@ -131,38 +129,22 @@ async fn postgres_receives_each_statement_with_its_own_caller() {
     assert_eq!(users::user_name(&mut conn, 1).expect("a"), "ada");
     assert_eq!(orders::owner_name(&mut conn, 2).expect("b"), "hopper");
     assert_eq!(users::user_name(&mut conn, 2).expect("a again"), "hopper");
+    // diesel never caches an UPDATE (update_statement/mod.rs marks it unsafe to cache), so
+    // `UserRepo::rename` is checked in pg_stat_statements below instead. `user_name` and
+    // `owner_name` build one query shape; each is prepared under its own call site.
     let prepared = texts(&mut conn, PREPARED_TAGGED);
-    let files = files_by_func(&prepared);
-    assert!(
-        starts_with_file(&files["user_name"], "users.rs"),
-        "{prepared:#?}"
-    );
-    assert!(
-        starts_with_file(&files["owner_name"], "orders.rs"),
-        "{prepared:#?}"
-    );
-    assert_eq!(
-        files.keys().map(String::as_str).collect::<Vec<_>>(),
-        // diesel never caches an UPDATE (update_statement/mod.rs marks it unsafe to cache),
-        // so `UserRepo::rename` is checked in pg_stat_statements below instead.
-        [
-            "add_user",
-            "count_users_in_closure",
-            "list_users",
-            "load_user",
-            "owner_name",
-            "remove_user",
-            "user_name",
-        ],
-        "every builder query is prepared under its own call site: {prepared:#?}"
-    );
+    let blocking_sites = sites(&[
+        ("add_user", "users.rs:13:5"),
+        ("count_users_in_closure", "users.rs:33:43"),
+        ("list_users", "users.rs:50:5"),
+        ("load_user", "users.rs:9:5"),
+        ("owner_name", "orders.rs:80:32"),
+        ("remove_user", "users.rs:54:5"),
+        ("user_name", "users.rs:39:5"),
+    ]);
+    assert_eq!(files_by_func(&prepared), blocking_sites, "{prepared:#?}");
     // One statement per call site: the third call (A again) reused A's statement.
-    assert_eq!(prepared.len(), files.len(), "{prepared:#?}");
-    for sql in &prepared {
-        assert_eq!(sql.matches("/*").count(), 1, "exactly one comment: {sql}");
-        assert!(sql.ends_with("*/"), "{sql}");
-        assert!(sql.contains("db_driver='diesel'"), "{sql}");
-    }
+    assert_eq!(prepared.len(), 7, "{prepared:#?}");
 
     // diesel-async.
     let mut aconn = AsyncPgConnection::establish(&database_url())
@@ -210,23 +192,15 @@ async fn postgres_receives_each_statement_with_its_own_caller() {
         "hopper"
     );
     let prepared = texts_async(&mut aconn, PREPARED_TAGGED).await;
-    let files = files_by_func(&prepared);
-    assert_eq!(
-        files.keys().map(String::as_str).collect::<Vec<_>>(),
-        [
-            "OrderRepo%3A%3Atotal_for",
-            "add_order",
-            "list_orders",
-            "owner_name_async",
-            "user_name_async",
-        ],
-        "{prepared:#?}"
-    );
-    assert_ne!(files["owner_name_async"], files["user_name_async"]);
-    assert_eq!(prepared.len(), files.len(), "{prepared:#?}");
-    for file in files.values() {
-        assert!(starts_with_file(file, "orders.rs"), "{prepared:#?}");
-    }
+    let async_sites = sites(&[
+        ("OrderRepo::total_for", "orders.rs:42:13"),
+        ("add_order", "orders.rs:27:5"),
+        ("list_orders", "orders.rs:11:5"),
+        ("owner_name_async", "orders.rs:91:5"),
+        ("user_name_async", "orders.rs:85:5"),
+    ]);
+    assert_eq!(files_by_func(&prepared), async_sites, "{prepared:#?}");
+    assert_eq!(prepared.len(), 5, "{prepared:#?}");
 
     // What pg_stat_statements kept. Statements with the same shape share one entry, which
     // keeps the first text it saw (SPEC section 3), so only some call sites appear here.
@@ -239,27 +213,24 @@ async fn postgres_receives_each_statement_with_its_own_caller() {
          where d.datname = current_database() and query like '%func_name%'
            and query not like '%pg_stat_statements%' and query not like '%pg_prepared_statements%'",
     );
-    for sql in &recorded {
-        let file = tag_value(sql, "file").expect("file");
-        assert!(
-            starts_with_file(file, "users.rs") || starts_with_file(file, "orders.rs"),
-            "{sql}"
-        );
-        assert_eq!(sql.matches("/*").count(), 1, "exactly one comment: {sql}");
+    let mut every_site = sites(&[
+        ("UserRepo::rename", "users.rs:27:9"),
+        ("answer_with_semicolon", "orders.rs:62:26"),
+    ]);
+    every_site.extend(blocking_sites);
+    every_site.extend(async_sites);
+    let kept = files_by_func(&recorded);
+    assert!(kept.contains_key("UserRepo::rename"), "{recorded:#?}");
+    for (func, file) in &kept {
+        assert_eq!(Some(file), every_site.get(func), "{func}: {recorded:#?}");
     }
+    // Raw SQL sent as `…;`: the comment went before the `;`, which Postgres drops.
     assert!(
-        recorded.iter().any(
-            |sql| sql.starts_with("UPDATE") && sql.contains("func_name='UserRepo%3A%3Arename'")
+        recorded.contains(
+            &"select $1 as answer/*db_driver='diesel',file='tests%2Fintegration%2Forders.rs%3A62%3A26',func_name='answer_with_semicolon'*/"
+                .to_owned()
         ),
         "{recorded:#?}"
-    );
-    let semicolon = recorded
-        .iter()
-        .find(|sql| sql.contains("func_name='answer_with_semicolon'"))
-        .unwrap_or_else(|| panic!("the `;` statement kept its tags: {recorded:#?}"));
-    assert!(
-        semicolon.starts_with("select $1 as answer/*db_driver='diesel',"),
-        "{semicolon}"
     );
 
     let untouched = texts(
