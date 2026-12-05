@@ -1,0 +1,104 @@
+name: Go Tests
+
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - go/**
+      - .github/workflows/go-tests.yaml
+  pull_request:
+    paths:
+      - go/**
+      - .github/workflows/go-tests.yaml
+
+env:
+  # Run the Go the matrix row set up, never one a go.mod line would download.
+  GOTOOLCHAIN: local
+
+jobs:
+  format:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then echo "$unformatted"; exit 1; fi
+        working-directory: ./go/sqlcommenter-sql
+
+  # The core module (database/sql and pgx) on the oldest Go its go.mod
+  # declares and on the latest, and the example application (GORM, sqlx,
+  # bun, ent and every router), against Postgres with pg_stat_statements.
+  postgres:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - module: "."
+            go: minimum
+          - module: "."
+            go: stable
+          # Latest Go only. On Go 1.26 a test binary lists no dependencies
+          # in its build info, which the rules skipping ent's generated code
+          # and downloaded modules read, and a closure inside a function
+          # inlined into a test is named after the test.
+          - module: example
+            go: stable
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: pw
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      PILOT_PG_DSN: postgres://postgres:pw@localhost:5432/postgres
+      # A missing database fails the end-to-end tests instead of skipping them.
+      SQLCOMMENTER_REQUIRE_PG: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ matrix.go == 'stable' && 'stable' || '' }}
+          go-version-file: ${{ matrix.go == 'minimum' && format('go/sqlcommenter-sql/{0}/go.mod', matrix.module) || '' }}
+          cache-dependency-path: go/sqlcommenter-sql/${{ matrix.module }}/go.sum
+      # Service containers take no command line, so pg_stat_statements is loaded with ALTER SYSTEM and a restart.
+      - run: |
+          docker exec ${{ job.services.postgres.id }} psql -U postgres -c "ALTER SYSTEM SET shared_preload_libraries = 'pg_stat_statements'"
+          docker restart ${{ job.services.postgres.id }}
+          until docker exec ${{ job.services.postgres.id }} pg_isready -U postgres; do sleep 1; done
+          docker exec ${{ job.services.postgres.id }} psql -U postgres -c "CREATE EXTENSION pg_stat_statements"
+      - run: go vet ./...
+        working-directory: ./go/sqlcommenter-sql/${{ matrix.module }}
+      - run: go test -race ./...
+        working-directory: ./go/sqlcommenter-sql/${{ matrix.module }}
+
+  # The router modules send no SQL; their tests need no database.
+  routes:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        module: [route/chiroute, route/echoroute, route/ginroute, route/gorillaroute]
+        go: [minimum, stable]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ matrix.go == 'stable' && 'stable' || '' }}
+          go-version-file: ${{ matrix.go == 'minimum' && format('go/sqlcommenter-sql/{0}/go.mod', matrix.module) || '' }}
+          cache-dependency-path: go/sqlcommenter-sql/${{ matrix.module }}/go.sum
+      - run: go vet ./...
+        working-directory: ./go/sqlcommenter-sql/${{ matrix.module }}
+      - run: go test -race ./...
+        working-directory: ./go/sqlcommenter-sql/${{ matrix.module }}
