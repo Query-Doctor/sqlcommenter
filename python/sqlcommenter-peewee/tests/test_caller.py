@@ -110,6 +110,24 @@ def test_module_level_code_has_no_func_name():
     assert namespace["caller"].func_name is None
 
 
+def test_a_lambda_is_named_after_the_function_holding_it():
+    caller = (lambda: find_caller())()
+    # Before 3.11 the lambda's code object does not know the function holding it.
+    expected = "test_a_lambda_is_named_after_the_function_holding_it" if sys.version_info >= (3, 11) else None
+    assert caller.func_name == expected
+
+
+def test_a_comprehension_is_named_after_the_function_holding_it():
+    [caller] = [find_caller() for _ in range(1)]
+    assert caller.func_name == "test_a_comprehension_is_named_after_the_function_holding_it"
+
+
+def test_a_lambda_at_module_level_has_no_func_name():
+    namespace = {"find_caller": find_caller}
+    exec(compile("caller = (lambda: find_caller())()\n", "/app/src/script.py", "exec"), namespace)
+    assert namespace["caller"].func_name is None
+
+
 def test_a_stack_of_only_library_frames_has_no_caller():
     library_frame = through_site_packages(sys._getframe)
     assert caller_from_frames([library_frame]) is None

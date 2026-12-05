@@ -63,6 +63,19 @@ def test_each_lazy_load_in_a_loop_names_the_line_that_touched_the_relation(shop)
     assert tags["func_name"] == qualname(test_each_lazy_load_in_a_loop_names_the_line_that_touched_the_relation)
 
 
+def test_a_lazy_load_in_a_comprehension_is_named_after_the_function_holding_it(shop):
+    engine, Customer, Order = shop
+    with Session(engine) as session:
+        orders = session.scalars(sa.select(Order).order_by(Order.id)).all()
+        names = [order.customer.name for order in orders]  # site: comprehension-load
+    assert names == ["c1", "c2"]
+    tags = stored_tags(f"FROM {Customer.__tablename__}")
+    assert tags["file"] == site(HERE, "comprehension-load", "order.customer")
+    assert tags["func_name"] == qualname(
+        test_a_lazy_load_in_a_comprehension_is_named_after_the_function_holding_it
+    )
+
+
 def test_a_lazy_collection_names_the_line_that_touched_it(shop):
     engine, Customer, Order = shop
     with Session(engine) as session:
