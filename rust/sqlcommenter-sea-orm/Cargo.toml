@@ -4,10 +4,11 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.94"
 license = "Apache-2.0"
+repository = "https://github.com/Query-Doctor/sqlcommenter"
 description = "Tag sea-orm queries with the file and function that issued them, as a SQLCommenter comment"
 
 [dependencies]
-sqlcommenter-core = { path = "../sqlcommenter-core" }
+sqlcommenter-core = { version = "0.1.0", path = "../sqlcommenter-core" }
 sea-orm = { version = "2.0.4", default-features = false }
 async-trait = "0.1.89"
 

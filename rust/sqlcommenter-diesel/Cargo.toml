@@ -4,10 +4,11 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.94"
 license = "Apache-2.0"
+repository = "https://github.com/Query-Doctor/sqlcommenter"
 description = "Tag diesel and diesel-async queries with the file and function that issued them, as a SQLCommenter comment"
 
 [dependencies]
-sqlcommenter-core = { path = "../sqlcommenter-core" }
+sqlcommenter-core = { version = "0.1.0", path = "../sqlcommenter-core" }
 diesel = { version = "2.4.1", default-features = false }
 
 [dev-dependencies]
