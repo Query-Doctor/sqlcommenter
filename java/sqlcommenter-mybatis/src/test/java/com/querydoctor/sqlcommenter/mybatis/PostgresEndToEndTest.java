@@ -300,4 +300,56 @@ class PostgresEndToEndTest {
     }
     return texts;
   }
+
+  /** Removes the purchases a test inserted, outside MyBatis. */
+  static void deletePurchasesAbove(long id) throws SQLException {
+    try (Connection conn = DriverManager.getConnection(jdbcUrl());
+        PreparedStatement st = conn.prepareStatement("DELETE FROM sqlc_purchase WHERE id > ?")) {
+      st.setLong(1, id);
+      st.executeUpdate();
+    }
+  }
+
+  @Test
+  void statementsBetweenBeginAndCommitTagTheirOwnLines() throws SQLException {
+    int update;
+    int select;
+    try (SqlSession session = factory.openSession(false)) {
+      PurchaseMapper mapper = session.getMapper(PurchaseMapper.class);
+      update = nextLine();
+      mapper.renameCustomer(1L, "a");
+      select = nextLine();
+      assertEquals("open", mapper.findById(1L).getStatus());
+      session.commit();
+    }
+
+    String func = "PostgresEndToEndTest.statementsBetweenBeginAndCommitTagTheirOwnLines";
+    Map<String, String> updated = readTags(recorded("update sqlc_customer set name"));
+    assertEquals(FILE + ":" + update, callSite(updated));
+    assertEquals(func, updated.get("func_name"));
+    Map<String, String> selected = readTags(recorded("select id, status, customer_id from sqlc_purchase"));
+    assertEquals(FILE + ":" + select, callSite(selected));
+    assertEquals(func, selected.get("func_name"));
+  }
+
+  /**
+   * {@code ExecutorType.BATCH} holds writes until the commit. MyBatis prepares the statement when
+   * the mapper is called, so the comment names that line, not the commit.
+   */
+  @Test
+  void aBatchedInsertFlushedAtCommitTagsTheInsertNotTheCommit() throws SQLException {
+    try (SqlSession session = factory.openSession(ExecutorType.BATCH, false)) {
+      PurchaseMapper mapper = session.getMapper(PurchaseMapper.class);
+      int line = nextLine();
+      mapper.insertPurchase(100L, "batched");
+      assertEquals(List.of(), recordedAll("insert into sqlc_purchase"), "the insert ran before the commit");
+      session.commit();
+
+      Map<String, String> tags = readTags(recorded("insert into sqlc_purchase"));
+      assertEquals(FILE + ":" + line, callSite(tags));
+      assertEquals("PostgresEndToEndTest.aBatchedInsertFlushedAtCommitTagsTheInsertNotTheCommit", tags.get("func_name"));
+    } finally {
+      deletePurchasesAbove(1L);
+    }
+  }
 }
