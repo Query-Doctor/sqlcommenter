@@ -53,16 +53,21 @@ def _frames(start: Optional[FrameType]) -> Iterator[FrameType]:
         frame = frame.f_back
     # SQLAlchemy's asyncio layer runs the sync engine in a greenlet whose stack ends
     # inside SQLAlchemy. The app code awaiting it is on the parent greenlet's stack.
+    # Any other greenlet keeps to its own stack: a gevent worker's parent is the hub,
+    # whose own parent holds the main script's frames, and neither called the query.
     greenlet = sys.modules.get("greenlet")
     if greenlet is None:
         return
-    parent = greenlet.getcurrent().parent
-    while parent is not None:
-        frame = parent.gr_frame
+    current = greenlet.getcurrent()
+    # The marker SQLAlchemy itself checks to tell its greenlets apart (util/concurrency.py).
+    while getattr(current, "__sqlalchemy_greenlet_provider__", False):
+        current = current.parent
+        if current is None:
+            return
+        frame = current.gr_frame
         while frame is not None:
             yield frame
             frame = frame.f_back
-        parent = parent.parent
 
 
 def _column(frame: FrameType) -> Optional[int]:

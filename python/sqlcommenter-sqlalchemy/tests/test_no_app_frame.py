@@ -32,6 +32,16 @@ def test_a_thread_running_only_library_code_sends_no_file():
     assert stored_tags(marker) == {"db_driver": "sqlalchemy"}
 
 
+def test_a_greenlet_running_only_library_code_does_not_borrow_its_parents_line():
+    # Under gevent the parent is the hub, whose own parent holds the main script's frames.
+    greenlet = pytest.importorskip("greenlet")
+    engine = instrument(sa.create_engine(f"postgresql+psycopg2://{PG}"))
+    marker = f"m_{uuid.uuid4().hex}"
+    with engine.connect() as conn:
+        greenlet.greenlet(functools.partial(conn.exec_driver_sql, f"SELECT 1 AS {marker}")).switch()
+    assert stored_tags(marker) == {"db_driver": "sqlalchemy"}
+
+
 @pytest.mark.xfail(
     strict=True,
     raises=AssertionError,
