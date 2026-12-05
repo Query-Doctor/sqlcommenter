@@ -1,23 +1,24 @@
 //! Runs app functions from two files against a real Postgres with pg_stat_statements, then
 //! reads back the statement texts Postgres recorded.
 //!
+//! No lazy-loading test: tokio-postgres is a driver with no relations, so every statement is
+//! one the app wrote with `sql!`.
+//!
 //! Needs a database where `pg_stat_statements` is installed:
-//! `SQLCOMMENTER_TEST_DATABASE_URL=postgres://postgres@127.0.0.1:49792/pilot_rust_tokiopg \
-//!  cargo test --test integration -- --ignored`
+//! `SQLCOMMENTER_TEST_DATABASE_URL=postgres://postgres:pw@127.0.0.1:5432/postgres \
+//!  cargo test --test integration -- --include-ignored`
 
 mod orders;
 mod users;
 
 use std::collections::BTreeMap;
 
+use sqlcommenter_test_support::{database_url, tags};
 use sqlcommenter_tokio_postgres::sql;
 use tokio_postgres::{Client, Config, Error, NoTls};
 
 fn config() -> Config {
-    std::env::var("SQLCOMMENTER_TEST_DATABASE_URL")
-        .expect("set SQLCOMMENTER_TEST_DATABASE_URL to a database with pg_stat_statements")
-        .parse()
-        .expect("a postgres:// URL")
+    database_url().parse().expect("a postgres:// URL")
 }
 
 async fn connect() -> Result<Client, Error> {
@@ -38,12 +39,6 @@ fn deadpool() -> deadpool_postgres::Pool {
         .max_size(1)
         .build()
         .expect("deadpool")
-}
-
-fn tag_value<'a>(sql: &'a str, key: &str) -> Option<&'a str> {
-    let start = sql.rfind(&format!("{key}='"))? + key.len() + 2;
-    let len = sql[start..].find('\'')?;
-    Some(&sql[start..start + len])
 }
 
 #[tokio::test]
@@ -122,56 +117,52 @@ async fn postgres_records_each_statement_with_its_caller() -> Result<(), Error> 
         .map(|row| row.get(0))
         .collect();
 
-    let by_func: BTreeMap<&str, &str> = recorded
+    // Each statement decoded as Query Doctor reads it: function, then the exact call site.
+    let sites: BTreeMap<String, String> = recorded
         .iter()
         .map(|sql| {
-            (
-                tag_value(sql, "func_name").expect("func_name"),
-                sql.as_str(),
-            )
+            let tags = tags(sql);
+            assert_eq!(tags["db_driver"], "tokio-postgres", "{sql}");
+            assert_eq!(sql.matches("/*").count(), 1, "exactly one comment: {sql}");
+            (tags["func_name"].clone(), tags["file"].clone())
         })
         .collect();
     assert_eq!(
-        by_func.keys().copied().collect::<Vec<_>>(),
-        [
-            "OrderRepo%3A%3Atotal_for",
-            "count_large_orders",
-            "count_users_in_background",
-            "find_order_owner",
-            "list_orders",
-            "load_user",
-            "postgres_records_each_statement_with_its_caller",
-            "rename_user",
-        ],
+        sites,
+        BTreeMap::from(
+            [
+                ("OrderRepo::total_for", "tests/integration/orders.rs:26:29"),
+                ("count_large_orders", "tests/integration/orders.rs:51:13"),
+                (
+                    "count_users_in_background",
+                    "tests/integration/users.rs:37:17"
+                ),
+                ("find_order_owner", "tests/integration/orders.rs:38:18"),
+                ("list_orders", "tests/integration/orders.rs:9:13"),
+                ("load_user", "tests/integration/users.rs:8:20"),
+                (
+                    "postgres_records_each_statement_with_its_caller",
+                    "tests/integration/main.rs:99:20",
+                ),
+                ("rename_user", "tests/integration/users.rs:22:13"),
+            ]
+            .map(|(f, s)| (f.to_owned(), s.to_owned()))
+        ),
         "recorded: {recorded:#?}"
     );
     assert_eq!(
         recorded.len(),
-        by_func.len(),
+        sites.len(),
         "one text per call site: {recorded:#?}"
     );
-    for (func, sql) in &by_func {
-        let file = tag_value(sql, "file").expect("file");
-        let expected = if func.starts_with("postgres_records") {
-            "main.rs"
-        } else if func.contains("user") {
-            "users.rs"
-        } else {
-            "orders.rs"
-        };
-        assert!(
-            file.starts_with(&format!("tests%2Fintegration%2F{expected}%3A")),
-            "{func}: {sql}"
-        );
-        assert_eq!(sql.matches("/*").count(), 1, "exactly one comment: {sql}");
-        assert!(sql.contains("/*db_driver='tokio-postgres',"), "{sql}");
-    }
-    // Sent as `…/*…*/;`. Postgres drops the `;` and keeps the comment; a comment after
-    // the `;` would have been dropped instead.
-    let background = by_func["count_users_in_background"];
+    // Sent as `…/*…*/;` from a spawned task. Postgres drops the `;` and keeps the comment; a
+    // comment after the `;` would have been dropped instead.
     assert!(
-        background.starts_with("select count(*) from users where name is not null/*"),
-        "{background}"
+        recorded.contains(
+            &"select count(*) from users where name is not null/*db_driver='tokio-postgres',file='tests%2Fintegration%2Fusers.rs%3A37%3A17',func_name='count_users_in_background'*/"
+                .to_owned()
+        ),
+        "{recorded:#?}"
     );
 
     let untouched: Vec<String> = reader
