@@ -62,4 +62,5 @@ python -m venv .venv && .venv/bin/pip install -e '.[test]'
 ```
 
 The end-to-end tests need a Postgres with `pg_stat_statements` loaded, named in
-`SQLCOMMENTER_PG` as `user:password@host:port/db`; without it they are skipped.
+`SQLCOMMENTER_PG` as `user:password@host:port/db`; without it they are skipped. CI sets
+`SQLCOMMENTER_REQUIRE_PG=1`, which makes a missing `SQLCOMMENTER_PG` fail the run instead.
