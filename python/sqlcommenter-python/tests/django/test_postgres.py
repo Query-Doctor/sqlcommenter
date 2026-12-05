@@ -163,17 +163,38 @@ class AsyncServerTests(TransactionTestCase):
             assert executor.submit(asyncio.run, serve()).result() == [1, 1]
         AsyncPostgresTests.assert_each_names_its_own_line(self)
 
-    def test_async_for_over_a_queryset_fails_closed_to_no_file(self):
+    def test_async_for_over_a_queryset_names_the_loop_line(self):
         # `async for` awaits the queryset's async generator through an
-        # async_generator_asend object, which exposes no frame to follow.
-        async def titles():
-            try:
-                return [book.title async for book in Book.objects.all()]
-            finally:
-                await sync_to_async(connections.close_all)()
-
+        # async_generator_asend object, which exposes no frame of its own.
         with ThreadPoolExecutor(max_workers=1) as executor:
             assert executor.submit(asyncio.run, titles()).result() == ["50% off"]
-        tags = pg.read_tags(pg.recorded('%FROM "django_book"%'))
-        assert "file" not in tags
+        tags = pg.tags_of('%FROM "django_book"%')
+        # Before 3.12 the loop runs in the comprehension's own frame, which has no name before 3.11.
+        pg.assert_site(
+            tags, HERE, pg.line_of(titles, "async for"), at="[book.title", func_name="titles",
+            func_name_before_3_11=None,
+        )
         assert tags["framework"] == f"django:{django.get_version()}"
+
+    def test_anext_over_a_queryset_names_its_line(self):
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            assert executor.submit(asyncio.run, first_title()).result() == "50% off"
+        pg.assert_site(
+            pg.tags_of('%FROM "django_book"%'), HERE, pg.line_of(first_title, "anext("), at="await anext(",
+            func_name="first_title",
+        )
+
+
+async def first_title():
+    try:
+        book = await anext(aiter(Book.objects.all()), None)
+        return book.title
+    finally:
+        await sync_to_async(connections.close_all)()
+
+
+async def titles():
+    try:
+        return [book.title async for book in Book.objects.all()]
+    finally:
+        await sync_to_async(connections.close_all)()

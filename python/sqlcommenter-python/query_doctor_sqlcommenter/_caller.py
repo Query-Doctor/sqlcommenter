@@ -1,7 +1,9 @@
 """Finds the application code that issued a statement."""
 import asyncio
 import functools
+import gc
 import importlib.util
+import inspect
 import itertools
 import os
 import sys
@@ -92,15 +94,32 @@ def _is_asgiref_sync(frame: FrameType, name: str) -> bool:
     return frame.f_code.co_name == name and os.path.abspath(frame.f_code.co_filename) == _ASGIREF_SYNC
 
 
+def _awaited_async_generator(awaitable):
+    # `async for` awaits an async_generator_asend, and anext() an anext_awaitable
+    # holding one. Neither has a frame or an attribute naming what it wraps; the
+    # garbage collector's referents of it do.
+    referents = gc.get_referents(awaitable)
+    return next((ref for ref in referents if inspect.isasyncgen(ref)), None) or next(
+        (ref for ref in referents if type(ref).__name__ == "async_generator_asend"), None
+    )
+
+
 def _coroutine_frames(coro) -> list:
-    """The frames of `coro` and of each coroutine it awaits, outermost first."""
+    """The frames of `coro` and of each coroutine or async generator it awaits, outermost first."""
     frames = []
-    while coro is not None:
-        frame = getattr(coro, "cr_frame", None) or getattr(coro, "gi_frame", None)
+    seen = set()
+    while coro is not None and id(coro) not in seen:
+        seen.add(id(coro))
+        frame = (
+            getattr(coro, "cr_frame", None) or getattr(coro, "gi_frame", None) or getattr(coro, "ag_frame", None)
+        )
         if frame is None:
-            break
+            coro = _awaited_async_generator(coro)
+            continue
         frames.append(frame)
-        coro = getattr(coro, "cr_await", None) or getattr(coro, "gi_yieldfrom", None)
+        coro = (
+            getattr(coro, "cr_await", None) or getattr(coro, "gi_yieldfrom", None) or getattr(coro, "ag_await", None)
+        )
     return frames
 
 

@@ -64,8 +64,8 @@ SELECT "catalog_author"."id", "catalog_author"."name" FROM "catalog_author" WHER
   Omitted at module level, and in a lambda or comprehension before Python 3.11.
 - Outside a request (management commands, Celery tasks, scripts that call `django.setup()`) the
   query carries `file`, `func_name` and `framework`, but no `controller`, `route` or `method`.
-- The async ORM (`await Book.objects.aget(...)`) names the line that awaited it. `async for`
-  over a queryset has no `file`: the async generator it awaits exposes no frame to follow.
+- The async ORM (`await Book.objects.aget(...)`) names the line that awaited it, as do
+  `async for` over a queryset and `await anext(...)` on one.
 
 Without the app, the middleware installs the wrapper when Django loads it to serve requests, so
 requests are tagged, but a management command, which never loads middleware, sends its queries
