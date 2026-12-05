@@ -10,7 +10,7 @@ require (
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/jmoiron/sqlx v1.4.0
 	github.com/labstack/echo/v4 v4.16.6
-	github.com/query-doctor/sqlcommenter/go/sqlcommenter-sql v0.0.0
+	github.com/query-doctor/sqlcommenter/go/sqlcommenter-sql v0.1.0
 	github.com/query-doctor/sqlcommenter/go/sqlcommenter-sql/route/chiroute v0.0.0
 	github.com/query-doctor/sqlcommenter/go/sqlcommenter-sql/route/echoroute v0.0.0
 	github.com/query-doctor/sqlcommenter/go/sqlcommenter-sql/route/ginroute v0.0.0
