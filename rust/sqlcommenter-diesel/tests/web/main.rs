@@ -275,3 +275,144 @@ async fn actix_handlers_send_their_route_and_method() {
     })
     .await;
 }
+
+/// Handlers for two requests in flight at once: each waits at the barrier until the other
+/// has started, then sends its query on the shared diesel-async connection.
+#[derive(Clone)]
+struct Concurrent {
+    db: Db,
+    both_started: Arc<tokio::sync::Barrier>,
+}
+
+impl Concurrent {
+    async fn new() -> Self {
+        Self {
+            db: db().await,
+            both_started: Arc::new(tokio::sync::Barrier::new(2)),
+        }
+    }
+
+    async fn load(&self, id: i32) -> String {
+        self.both_started.wait().await;
+        self.db.load_async(id).await
+    }
+
+    async fn named(&self, id: i32) -> String {
+        self.both_started.wait().await;
+        users::named_user_async(&mut *self.db.async_.lock().await, id)
+            .await
+            .expect("named_user_async")
+    }
+
+    fn reset(&self) {
+        diesel::sql_query("select pg_stat_statements_reset(dbid => (select oid from pg_database where datname = current_database()))")
+            .execute(&mut *self.db.reader.lock().unwrap())
+            .expect("reset");
+    }
+
+    /// The texts Postgres recorded for the two requests, each from its own route.
+    fn assert_recorded(&self) {
+        let texts: Vec<String> = diesel::sql_query(
+            "select query from pg_stat_statements s join pg_database d on d.oid = s.dbid
+             where d.datname = current_database() and query like '%FROM \"routed_users\"%'
+               and query not like '%pg_stat_statements%'",
+        )
+        .load::<Recorded>(&mut *self.db.reader.lock().unwrap())
+        .expect("read pg_stat_statements")
+        .into_iter()
+        .map(|row| row.query)
+        .collect();
+        assert_eq!(texts.len(), 2, "{texts:#?}");
+        let (named, load): (Vec<&String>, Vec<&String>) =
+            texts.iter().partition(|t| t.contains("IS NOT NULL"));
+        assert_site(
+            load[0],
+            "tests/web/users.rs:17:5",
+            "load_user_async",
+            Some("GET"),
+            USERS_ID,
+        );
+        assert_site(
+            named[0],
+            "tests/web/users.rs:26:5",
+            "named_user_async",
+            Some("POST"),
+            ADMIN_USERS_ID,
+        );
+    }
+}
+
+/// Two requests on different routes, run as two tasks on a multi-threaded runtime.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "needs Postgres with pg_stat_statements; set SQLCOMMENTER_TEST_DATABASE_URL"]
+async fn concurrent_axum_requests_keep_their_own_routes() {
+    use axum::Router;
+    use axum::body::Body;
+    use axum::extract::{Path, State};
+    use axum::http::Request;
+    use axum::routing::{get, post};
+    use sqlcommenter_axum::SqlCommenterLayer;
+    use tower::ServiceExt;
+
+    let _turn = DATABASE.lock().await;
+    let shared = Concurrent::new().await;
+    async fn show(State(s): State<Concurrent>, Path(id): Path<i32>) -> String {
+        s.load(id).await
+    }
+    async fn named(State(s): State<Concurrent>, Path(id): Path<i32>) -> String {
+        s.named(id).await
+    }
+    let app = Router::new()
+        .route("/users/{id}", get(show))
+        .route("/admin/users/{id}", post(named))
+        .layer(SqlCommenterLayer)
+        .with_state(shared.clone());
+    let send = |method: &str, uri: &str| {
+        let request = Request::builder()
+            .method(method)
+            .uri(uri)
+            .body(Body::empty())
+            .unwrap();
+        tokio::spawn(app.clone().oneshot(request))
+    };
+
+    shared.reset();
+    let (first, second) = (send("GET", "/users/1"), send("POST", "/admin/users/1"));
+    assert!(first.await.unwrap().unwrap().status().is_success());
+    assert!(second.await.unwrap().unwrap().status().is_success());
+    shared.assert_recorded();
+}
+
+/// Two requests on different routes, interleaved on actix's single-threaded runtime.
+#[actix_web::test]
+#[ignore = "needs Postgres with pg_stat_statements; set SQLCOMMENTER_TEST_DATABASE_URL"]
+async fn concurrent_actix_requests_keep_their_own_routes() {
+    use actix_web::test::{TestRequest, call_service, init_service};
+    use actix_web::{App, web};
+    use sqlcommenter_actix_web::SqlCommenter;
+
+    let _turn = DATABASE.lock().await;
+    let shared = Concurrent::new().await;
+    async fn show(s: web::Data<Concurrent>, id: web::Path<i32>) -> String {
+        s.load(*id).await
+    }
+    async fn named(s: web::Data<Concurrent>, id: web::Path<i32>) -> String {
+        s.named(*id).await
+    }
+    let app = init_service(
+        App::new()
+            .app_data(web::Data::new(shared.clone()))
+            .wrap(SqlCommenter)
+            .route("/users/{id}", web::get().to(show))
+            .service(web::scope("/admin").route("/users/{id}", web::post().to(named))),
+    )
+    .await;
+
+    shared.reset();
+    let (first, second) = tokio::join!(
+        call_service(&app, TestRequest::get().uri("/users/1").to_request()),
+        call_service(&app, TestRequest::post().uri("/admin/users/1").to_request()),
+    );
+    assert!(first.status().is_success() && second.status().is_success());
+    shared.assert_recorded();
+}
