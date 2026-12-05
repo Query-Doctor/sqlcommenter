@@ -12,10 +12,24 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-const {context, defaultTextMapSetter} = require('@opentelemetry/api');
-const {HttpTraceContextPropagator} = require('@opentelemetry/core')
+const {context, createContextKey, isSpanContextValid, trace} = require('@opentelemetry/api');
 
+// The key @opentelemetry/core's suppressTracing() sets. createContextKey is
+// Symbol.for(description), so this is the same key without importing core.
+const SUPPRESS_TRACING_KEY = createContextKey('OpenTelemetry SDK Context Key SUPPRESS_TRACING');
+
+/**
+ * Adds the W3C `traceparent` and `tracestate` of the active span, the values
+ * @opentelemetry/core's W3C propagator injects, using the API alone, so the
+ * package loads whether or not core is installed.
+ */
 exports.addW3CTraceContext = function(comments) {
-    let propagator = new HttpTraceContextPropagator();
-    propagator.inject(context.active(), comments, defaultTextMapSetter);
+    const ctx = context.active();
+    const spanContext = trace.getSpanContext(ctx);
+    if (!spanContext || ctx.getValue(SUPPRESS_TRACING_KEY) === true || !isSpanContextValid(spanContext))
+        return;
+    const flags = (spanContext.traceFlags & 0xff).toString(16).padStart(2, '0');
+    comments.traceparent = `00-${spanContext.traceId}-${spanContext.spanId}-${flags}`;
+    if (spanContext.traceState)
+        comments.tracestate = spanContext.traceState.serialize();
 };
