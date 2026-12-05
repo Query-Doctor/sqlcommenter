@@ -3,10 +3,14 @@ package com.querydoctor.sqlcommenter.hibernate;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import jakarta.persistence.CollectionTable;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
@@ -67,6 +71,21 @@ final class EndToEnd {
     }
   }
 
+  /** An identity id, so persist inserts at once, and a collection table, written at flush. */
+  @Entity(name = "Note")
+  @Table(name = "sqlc_note")
+  public static class Note {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    public Long id;
+
+    public String text;
+
+    @ElementCollection
+    @CollectionTable(name = "sqlc_note_label")
+    public List<String> labels = new ArrayList<>();
+  }
+
   static String jdbcUrl() {
     Matcher m = Pattern.compile("(.+):(.+)@(.+)").matcher(System.getenv("SQLCOMMENTER_PG"));
     assertTrue(m.matches());
@@ -79,6 +98,7 @@ final class EndToEnd {
         new Configuration()
             .addAnnotatedClass(Customer.class)
             .addAnnotatedClass(Purchase.class)
+            .addAnnotatedClass(Note.class)
             .setProperty("hibernate.connection.url", jdbcUrl())
             .setProperty("hibernate.hbm2ddl.auto", "create-drop")
             .setProperty(

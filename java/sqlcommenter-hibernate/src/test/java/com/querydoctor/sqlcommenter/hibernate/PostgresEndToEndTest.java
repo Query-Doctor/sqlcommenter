@@ -8,6 +8,7 @@ import static com.querydoctor.sqlcommenter.hibernate.EndToEnd.storedOnce;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.querydoctor.sqlcommenter.hibernate.EndToEnd.Customer;
+import com.querydoctor.sqlcommenter.hibernate.EndToEnd.Note;
 import com.querydoctor.sqlcommenter.hibernate.EndToEnd.Purchase;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
@@ -197,5 +198,29 @@ class PostgresEndToEndTest {
 
     String text = storedOnce("select name from sqlc_customer %");
     assertEquals("select name from sqlc_customer where id = $1 /*app='x'*/", text);
+  }
+
+  /**
+   * A limit, pinned: on default settings Hibernate asks pgjdbc for an identity insert's generated
+   * key, and the driver appends RETURNING after the comment, so the comment no longer ends the
+   * statement and Query Doctor does not read it. {@code hibernate.jdbc.use_get_generated_keys=false}
+   * avoids it, as TransactionEndToEndTest shows.
+   */
+  @Test
+  void anIdentityInsertGetsTheDriversReturningAfterTheComment() throws SQLException {
+    EntityManager em = factory.createEntityManager();
+    em.getTransaction().begin();
+    Note note = new Note();
+    note.text = "new";
+    int line = line() + 1;
+    em.persist(note);
+    em.getTransaction().commit();
+    em.close();
+
+    String tag =
+        "/*db_driver='hibernate',file='"
+            + Comments.encodeUriComponent(FILE + ":" + line)
+            + "',func_name='PostgresEndToEndTest.anIdentityInsertGetsTheDriversReturningAfterTheComment'*/";
+    assertEquals("insert into sqlc_note (text) values ($1)" + tag + "\nRETURNING *", storedOnce("insert into sqlc_note %"));
   }
 }

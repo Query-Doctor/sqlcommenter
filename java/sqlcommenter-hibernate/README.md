@@ -71,6 +71,14 @@ route gets its own string, and a `traceparent` makes a new one on every request,
 never reuses. pg_stat_statements ignores comments when it groups
 queries, so its entries do not multiply.
 
+## Limits
+
+- An identity id on Postgres (`@GeneratedValue(strategy = GenerationType.IDENTITY)`, a `serial`
+  column): by default Hibernate asks the JDBC driver for the generated key, and the driver
+  appends `RETURNING *` after the comment. The comment then no longer ends the statement, and
+  Query Doctor does not read it. Set `hibernate.jdbc.use_get_generated_keys=false` and Hibernate
+  writes `returning id` itself, before the comment.
+
 ## Versions
 
 Java 17 or later. Tested with Hibernate 7.4 (Spring Boot 4.x) and 6.6 (Spring Boot 3.5), on
