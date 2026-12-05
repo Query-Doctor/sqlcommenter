@@ -38,6 +38,8 @@ jobs:
           --health-retries 15
     env:
       SQLCOMMENTER_PG: postgres:pw@localhost:5432/postgres
+      # A missing database fails the end-to-end tests here instead of skipping them.
+      SQLCOMMENTER_REQUIRE_PG: "1"
     defaults:
       run:
         working-directory: ./php/sqlcommenter-eloquent

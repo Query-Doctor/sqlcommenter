@@ -24,10 +24,12 @@ use Symfony\Component\Routing\Loader\Configurator\RoutingConfigurator;
  * pattern and the request's method.
  *
  * Needs a Postgres with pg_stat_statements loaded, named in SQLCOMMENTER_PG as
- * `user:password@host:port/db`; without it these tests are skipped.
+ * `user:password@host:port/db`; without it these tests are skipped,
+ * or fail when SQLCOMMENTER_REQUIRE_PG is set.
  */
 final class SymfonyRequestTest extends TestCase
 {
+    use NeedsPostgres;
     use ReadsTags;
 
     private static ?SqlcKernel $kernel = null;
@@ -69,7 +71,7 @@ final class SymfonyRequestTest extends TestCase
     protected function setUp(): void
     {
         if (self::$kernel === null) {
-            $this->markTestSkipped('SQLCOMMENTER_PG is not set');
+            $this->skipWithoutPostgres();
         }
         // pg_stat_statements keeps one text per queryid, and comments don't change the
         // queryid, so without a reset an earlier test's text could stand in for this one's.
