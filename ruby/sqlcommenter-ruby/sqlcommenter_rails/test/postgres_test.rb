@@ -21,8 +21,8 @@ class PostgresTest < Minitest::Test
   def test_a_relation_names_the_app_line
     Report.titled("x")
     tags = read_tags(recorded('"posts"\."title"'))
-    assert_equal [REPORT, line_of(REPORT, "Post.where")], call_site(tags["file"])
-    assert_equal expected_func_name("Report.titled", "titled"), tags["func_name"]
+    assert_equal [REPORT, line_of(REPORT, "Post.where(title: title)")], call_site(tags["file"])
+    assert_equal expected_func_name("Report.titled"), tags["func_name"]
   end
 
   def test_prepared_statements_stay_on_and_a_call_site_reuses_its_statement
@@ -35,7 +35,7 @@ class PostgresTest < Minitest::Test
       "SELECT statement FROM pg_prepared_statements WHERE statement LIKE '%\"posts\".\"title\" = $1%'",
     )
     assert_equal 1, prepared.size, prepared.inspect
-    assert_equal [REPORT, line_of(REPORT, "Post.where")], call_site(read_tags(prepared.first)["file"])
+    assert_equal [REPORT, line_of(REPORT, "Post.where(title: title)")], call_site(read_tags(prepared.first)["file"])
     calls = connection.select_value(
       "SELECT calls FROM pg_stat_statements WHERE query LIKE '%\"posts\".\"title\" = $1%' AND query NOT LIKE '%pg_prepared%'",
     )
@@ -51,7 +51,7 @@ class PostgresTest < Minitest::Test
     assert_match(%r{LIMIT \$\d+/\*}, text, "the comment follows the whole statement")
     tags = read_tags(text)
     assert_equal [REPORT, line_of(REPORT, "post.author.name")], call_site(tags["file"])
-    assert_equal expected_func_name("Report.author_name", "author_name"), tags["func_name"]
+    assert_equal expected_func_name("Report.author_name"), tags["func_name"]
   end
 
   def test_a_lazy_load_in_a_view_names_the_template_line
@@ -80,8 +80,7 @@ class PostgresTest < Minitest::Test
     [1].each { connection.select_value("SELECT 1 AS in_a_block") }
     tags = read_tags(recorded("in_a_block"))
     assert_equal HERE, call_site(tags["file"]).first
-    assert_equal expected_func_name("PostgresTest.test_a_query_in_a_block_is_named_after_the_method_holding_it",
-                                    "test_a_query_in_a_block_is_named_after_the_method_holding_it"), tags["func_name"]
+    assert_equal expected_func_name("PostgresTest.test_a_query_in_a_block_is_named_after_the_method_holding_it"), tags["func_name"]
   end
 
   def test_an_app_with_query_log_tags_gets_one_comment_holding_both
@@ -117,9 +116,5 @@ class PostgresTest < Minitest::Test
     tags = read_tags(recorded("boot_query"))
     refute tags.key?("file"), tags.inspect
     assert_equal "activerecord", tags["db_driver"]
-  end
-
-  def expected_func_name(qualified, bare)
-    RUBY_VERSION >= "3.4" ? qualified : bare
   end
 end

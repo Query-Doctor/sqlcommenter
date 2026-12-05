@@ -45,6 +45,9 @@ call site prepares its statement once and reuses it.
 The frames are chosen by this gem, not by `Rails.backtrace_cleaner`, which drops `spec/` and
 `db/`.
 
+A write Active Record holds until the commit, such as the `updated_at` of a `belongs_to` parent
+with `touch: true`, names the line that commits: the line that opened the `transaction` block.
+
 Values are encoded the way the Node packages in this repository encode them, and the keys are
 sorted. A statement that already ends in a comment is sent unchanged. A trailing `;` stays after
 the comment.

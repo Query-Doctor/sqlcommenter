@@ -6,6 +6,7 @@
 # `user:password@host:port/db`; without it the tests that use this are skipped.
 if ENV["SQLCOMMENTER_PG"]
   ENV["RAILS_ENV"] = "test"
+  require_relative "driver_spy"
   require_relative "../dummy/config/environment"
 end
 
@@ -18,9 +19,10 @@ module RecordedStatements
   # prepared statement would only test Postgres.
   def self.create_schema
     @create_schema ||= ActiveRecord::Base.connection.execute(<<~SQL)
-      DROP TABLE IF EXISTS posts, authors;
+      DROP TABLE IF EXISTS comments, posts, authors;
       CREATE TABLE authors (id bigserial PRIMARY KEY, name text);
-      CREATE TABLE posts (id bigserial PRIMARY KEY, title text, author_id bigint REFERENCES authors);
+      CREATE TABLE posts (id bigserial PRIMARY KEY, title text, author_id bigint REFERENCES authors, updated_at timestamp);
+      CREATE TABLE comments (id bigserial PRIMARY KEY, post_id bigint REFERENCES posts, body text);
       INSERT INTO authors (name) VALUES ('a'), ('b');
       INSERT INTO posts (title, author_id) VALUES ('x', 1), ('y', 2), ('z', 1);
     SQL
@@ -84,6 +86,13 @@ module RecordedStatements
   end
 
   def line_of(path, text)
-    File.readlines(path).index { |line| line.include?(text) } + 1
+    lines = File.readlines(path).each_with_index.filter_map { |line, index| index + 1 if line.include?(text) }
+    assert_equal 1, lines.size, "#{text.inspect} is on one line of #{path}"
+    lines.first
+  end
+
+  # Ruby 3.4 labels name the owner; 3.3 gives only the method.
+  def expected_func_name(qualified)
+    RUBY_VERSION >= "3.4" ? qualified : qualified.split(/[#.]/).last
   end
 end
