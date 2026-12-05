@@ -27,4 +27,6 @@ urlpatterns = [
     path('books/count/', views.book_count, name='book-count'),
     path('authors/<int:pk>/', views.home, name='author'),
     re_path(r'^archive/(?P<year>[0-9]{4})/$', views.home, name='archive'),
+    path('prepared/a/', views.home_prepared, name='prepared-a'),
+    path('prepared/b/', views.home_prepared, name='prepared-b'),
 ]
