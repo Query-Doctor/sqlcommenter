@@ -1,3 +1,4 @@
+import functools
 import os
 import sys
 import sysconfig
@@ -99,3 +100,9 @@ def test_a_lambda_at_module_level_has_no_func_name():
 def test_a_stack_of_only_library_frames_has_no_caller():
     library_frame = through_site_packages(sys._getframe)
     assert caller_from_frames([library_frame]) is None
+
+
+def test_a_greenlet_not_spawned_by_sqlalchemy_does_not_borrow_its_parents_frames():
+    greenlet = pytest.importorskip("greenlet")
+    child = greenlet.greenlet(functools.partial(through_site_packages, find_caller))
+    assert child.switch() is None
