@@ -18,6 +18,15 @@ import (
 // The scenario tests below each read what Postgres stored, or what the driver
 // sent, and compare every tag with the exact call site: file and line from an
 // "at:" marker, and func_name.
+//
+// Two scenarios have no case here:
+//   - Lazy loading: none of these ORMs loads a relation on access. GORM's
+//     Preload, bun's Relation and ent's With* load eagerly, from the call
+//     that asks for them (TestBunTagsNameTheApplication and
+//     TestEntTagsNameTheApplication assert both statements).
+//   - A statement an ORM sends with no application frame: GORM, sqlx, bun
+//     and ent send nothing from goroutines of their own. The library that
+//     does is in TestLibraryFramesAreNotTheCaller.
 
 // site is a call site: the "file:line" of an "at:" marker and the func_name
 // a statement sent from there must carry.
