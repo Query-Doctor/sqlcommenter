@@ -137,3 +137,36 @@ async fn blocking_and_spawned_work_have_no_route_unless_carried() {
         "/*func_name='f'*/ /*func_name='f',method='POST',route='%2Fjobs'*/ /*func_name='f',method='POST',route='%2Fjobs'*/"
     );
 }
+
+/// Two requests on different routes in flight at once on actix's single-threaded runtime:
+/// each handler waits until the other has started, then reads its comment.
+#[actix_web::test]
+async fn concurrent_requests_keep_their_own_route() {
+    use std::sync::Arc;
+    use tokio::sync::Barrier;
+
+    async fn wait_then_comment(both: web::Data<Arc<Barrier>>) -> String {
+        both.wait().await;
+        comment().await
+    }
+    let app = init_service(
+        App::new()
+            .app_data(web::Data::new(Arc::new(Barrier::new(2))))
+            .wrap(SqlCommenter)
+            .route("/users/{id}", web::get().to(wait_then_comment))
+            .route("/orders/{id}", web::post().to(wait_then_comment)),
+    )
+    .await;
+    let (users, orders) = tokio::join!(
+        send(&app, Method::GET, "/users/1"),
+        send(&app, Method::POST, "/orders/2"),
+    );
+    assert_eq!(
+        users,
+        "/*func_name='f',method='GET',route='%2Fusers%2F%7Bid%7D'*/"
+    );
+    assert_eq!(
+        orders,
+        "/*func_name='f',method='POST',route='%2Forders%2F%7Bid%7D'*/"
+    );
+}

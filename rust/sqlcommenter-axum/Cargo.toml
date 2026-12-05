@@ -15,5 +15,5 @@ tower-service = "0.3.3"
 
 [dev-dependencies]
 axum = { version = "0.8.9", default-features = false, features = ["matched-path", "tokio"] }
-tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync"] }
 tower = { version = "0.5.3", features = ["util"] }
