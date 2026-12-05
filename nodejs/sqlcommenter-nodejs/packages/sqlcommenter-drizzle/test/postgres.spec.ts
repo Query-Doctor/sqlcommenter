@@ -11,13 +11,16 @@ import { after, before, beforeEach, describe, test } from "node:test";
 import assert from "node:assert";
 import { fileURLToPath } from "node:url";
 import type pg from "pg";
+import Fastify from "fastify";
 import { withRequestContext } from "../src/http.js";
+import { sqlcommenterFastify } from "../src/fastify.js";
 import { connectStats, readTags, resetStats, site, stored, url, type Tags } from "./postgres/pg.js";
 import { drivers, type Opened, type Sent } from "./postgres/drivers.js";
 import { DDL } from "./postgres/schema.js";
 import {
   countBothConcurrently,
   dropEmptyLines,
+  listCustomerOrders,
   listOrders,
   loadCustomer,
   orderTotalAfterWait,
@@ -301,6 +304,84 @@ for (const driver of drivers) {
 
         const tags = await storedTags("%named_count%");
         assert.strictEqual(tags.file, site(CUSTOMERS, "countCustomersEndingInLineComment", "execute("));
+      });
+    });
+
+    describe("request keys from the Fastify plugin", () => {
+      const ORDERS_OF_CUSTOMER = /^select "id" from "sqlc_drizzle_orders" where/;
+
+      // Two routes reach one call site. `wait`, when given, runs before the query, so a test can
+      // hold both requests in flight at once.
+      async function appWithTwoRoutes(wait: () => Promise<void> = async () => {}) {
+        const app = Fastify();
+        await app.register(sqlcommenterFastify);
+        app.get<{ Params: { id: string } }>("/customers/:id/orders", async (request) => {
+          await wait();
+          return listCustomerOrders(opened.db, Number(request.params.id));
+        });
+        app.get<{ Params: { id: string } }>("/orders/by-customer/:id", async (request) => {
+          await wait();
+          return listCustomerOrders(opened.db, Number(request.params.id));
+        });
+        return app;
+      }
+
+      test("sends each of two routes through one call site", async () => {
+        const app = await appWithTwoRoutes();
+        assert.strictEqual((await app.inject("/customers/1/orders")).statusCode, 200);
+        assert.strictEqual((await app.inject("/orders/by-customer/2")).statusCode, 200);
+        await app.close();
+
+        const sent = sentTags(opened.sent, ORDERS_OF_CUSTOMER);
+        assert.deepStrictEqual(
+          sent.map((s) => s.tags.route),
+          ["/customers/:id/orders", "/orders/by-customer/:id"],
+        );
+        for (const { tags } of sent) {
+          assert.strictEqual(tags.file, site(ORDERS, "listCustomerOrders", "select("));
+          assert.strictEqual(tags.func_name, "listCustomerOrders");
+          assert.strictEqual(tags.method, "GET");
+        }
+        // Stored once, with the first route: pg_stat_statements keeps the first text.
+        const first = await storedTags(`select "id" from "sqlc_drizzle_orders" where%`);
+        assert.strictEqual(first.route, "/customers/:id/orders");
+      });
+
+      test("sends no route or method outside a request", async () => {
+        await listCustomerOrders(opened.db, 1);
+
+        const tags = await storedTags(`select "id" from "sqlc_drizzle_orders" where%`);
+        assert.strictEqual(tags.file, site(ORDERS, "listCustomerOrders", "select("));
+        assert.strictEqual(tags.route, undefined);
+        assert.strictEqual(tags.method, undefined);
+      });
+
+      test("keeps two concurrent requests' routes apart", async () => {
+        let arrived = 0;
+        let bothIn!: () => void;
+        const bothArrived = new Promise<void>((resolve) => (bothIn = resolve));
+        // Each request waits until the other has started, so both are in flight when they query.
+        const app = await appWithTwoRoutes(async () => {
+          if (++arrived === 2) {
+            bothIn();
+          }
+          await bothArrived;
+        });
+        const responses = await Promise.all([app.inject("/customers/1/orders"), app.inject("/orders/by-customer/2")]);
+        await app.close();
+        assert.deepStrictEqual(
+          responses.map((r) => r.statusCode),
+          [200, 200],
+        );
+
+        const routeOf = new Map(sentTags(opened.sent, ORDERS_OF_CUSTOMER).map((s) => [Number(s.params[0]), s.tags.route]));
+        assert.deepStrictEqual(
+          routeOf,
+          new Map([
+            [1, "/customers/:id/orders"],
+            [2, "/orders/by-customer/:id"],
+          ]),
+        );
       });
     });
   });
