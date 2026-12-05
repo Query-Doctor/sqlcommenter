@@ -146,11 +146,12 @@ public sealed class PostgresEndToEndTests : IDisposable
     [Fact]
     public void ATrailingSemicolonStaysLast()
     {
+        var line = Line() + 1;
         _connection.Query<int>("SELECT 1 AS m_semicolon;");
 
         var text = Recorded("m_semicolon");
         Assert.Contains("m_semicolon/*", text);
-        Assert.Contains("file", ReadTags(text).Keys);
+        AssertCallSite(ReadTags(text), ThisFile(), line, "PostgresEndToEndTests.ATrailingSemicolonStaysLast");
     }
 
     [Fact]
