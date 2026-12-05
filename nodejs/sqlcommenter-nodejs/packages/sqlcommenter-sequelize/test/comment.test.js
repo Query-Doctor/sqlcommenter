@@ -65,16 +65,14 @@ describe("Comments for Sequelize", () => {
 
     describe("Cases", () => {
 
-        it("should add comment to generated sql", (done) => {
+        it("should add comment to generated sql", () => {
 
             const want = `SELECT * FROM foo /*client_timezone='%2B00%3A00',db_driver='sequelize%3A${seq_version}'*/`;
             const query = 'SELECT * FROM foo';
 
-            fakeSequelize.dialect.Query.prototype.run(query).then((sql) => {
+            return fakeSequelize.dialect.Query.prototype.run(query).then((sql) => {
                 expect(sql).equals(want);
             });
-
-            done();
         });
 
         it("should NOT affix comments to statements ending in a comment", async () => {
@@ -84,25 +82,23 @@ describe("Comments for Sequelize", () => {
             expect(await fakeSequelize.dialect.Query.prototype.run(q)).to.equal(q);
         });
 
-        it("should add expected database/driver properties", (done) => {
+        it("should add expected database/driver properties", () => {
             const want = [
                 "db_driver",
                 "client_timezone"
             ];
-            fakeSequelize.dialect.Query.prototype.run('SELECT * FROM foo').then((sql) => {
+            return fakeSequelize.dialect.Query.prototype.run('SELECT * FROM foo').then((sql) => {
                 want.forEach((key) => {
                     expect(sql.indexOf(key)).to.be.gt(-1);
                 });
             });
-            done();
         });
 
-        it("should deterministically sort keys alphabetically", (done) => {
+        it("should deterministically sort keys alphabetically", () => {
             const want = `SELECT * FROM foo /*client_timezone='%2B00%3A00',db_driver='sequelize%3A${seq_version}'*/`;
-            fakeSequelize.dialect.Query.prototype.run('SELECT * FROM foo').then((got) => {
+            return fakeSequelize.dialect.Query.prototype.run('SELECT * FROM foo').then((got) => {
                 expect(got).equals(want);
             });
-            done();
         });
 
         it("chaining and repeated calls should NOT indefinitely chain SQL", (done) => {
@@ -134,7 +130,7 @@ describe("Excluding all variables", () => {
     after(() => {
     });
 
-    it("when all variables are excluded, no comment should be generated", (done) => {
+    it("when all variables are excluded, no comment should be generated", () => {
         // Allow a re-wrap.
         fakeSequelize.___alreadySQLCommenterWrapped___ = false;
         wrapSequelize(fakeSequelize, { file: false, func_name: false, foo: true });
@@ -142,10 +138,9 @@ describe("Excluding all variables", () => {
         const want = `SELECT * FROM foo`;
         const sql = `SELECT * FROM foo`;
 
-        fakeSequelize.dialect.Query.prototype.run(sql).then((got) => {
+        return fakeSequelize.dialect.Query.prototype.run(sql).then((got) => {
             expect(got).equals(want);
         });
-        done();
     });
 });
 
