@@ -6,21 +6,51 @@ on:
       - master
     paths:
       - nodejs/sqlcommenter-nodejs/packages/sqlcommenter-drizzle/**
+      - .github/workflows/nodejs-drizzle-tests.yaml
   pull_request:
     paths:
       - nodejs/sqlcommenter-nodejs/packages/sqlcommenter-drizzle/**
+      - .github/workflows/nodejs-drizzle-tests.yaml
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        # Each Node version prints its own task-queue frames, which the caller selection skips.
+        # Node 20 is left out: its test runner does not expand the `test/**/*.spec.ts` glob.
+        node-version: ["22", "24", "26"]
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: pw
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      SQLCOMMENTER_PG: postgres:pw@localhost:5432/postgres
+      # A missing database fails the run instead of skipping the Postgres tests.
+      SQLCOMMENTER_REQUIRE_PG: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "24"
+          node-version: ${{ matrix.node-version }}
           cache: npm
           cache-dependency-path: nodejs/sqlcommenter-nodejs/packages/sqlcommenter-drizzle/package-lock.json
-      - run: npm install
+      # Service containers take no command line, so pg_stat_statements is loaded with ALTER SYSTEM and a restart.
+      - run: |
+          docker exec ${{ job.services.postgres.id }} psql -U postgres -c "ALTER SYSTEM SET shared_preload_libraries = 'pg_stat_statements'"
+          docker restart ${{ job.services.postgres.id }}
+          until docker exec ${{ job.services.postgres.id }} pg_isready -U postgres; do sleep 1; done
+          docker exec ${{ job.services.postgres.id }} psql -U postgres -c "CREATE EXTENSION pg_stat_statements"
+      - run: npm ci
         working-directory: ./nodejs/sqlcommenter-nodejs/packages/sqlcommenter-drizzle
       - run: npm run build
         working-directory: ./nodejs/sqlcommenter-nodejs/packages/sqlcommenter-drizzle
