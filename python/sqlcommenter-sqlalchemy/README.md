@@ -23,8 +23,9 @@ one reads the other.
 ## What it tags
 
 - `file`: absolute path, line and column of the first stack frame that is your code. Frames
-  from SQLAlchemy, this package, the standard library and anything under `site-packages` or
-  `dist-packages` are skipped. Columns need Python 3.11 or later; before that the value is
+  from SQLAlchemy, this package, the standard library, the interpreter's scripts directory
+  (`bin/gunicorn`, `bin/uvicorn`) and anything under `site-packages` or `dist-packages` are
+  skipped. Columns need Python 3.11 or later; before that the value is
   `path:line`.
 - `func_name`: the qualified name of the function holding that frame. A lambda or
   comprehension is named after the function holding it. Before Python 3.11 the name is the bare

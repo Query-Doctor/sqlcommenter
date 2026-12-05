@@ -5,7 +5,7 @@ import sysconfig
 
 import pytest
 
-from sqlcommenter_sqlalchemy._caller import caller_from_frames, find_caller
+from sqlcommenter_sqlalchemy._caller import caller_from_frames, find_caller, is_app_file
 
 HERE = os.path.abspath(__file__)
 
@@ -42,6 +42,11 @@ def test_the_first_app_frame_is_the_caller():
 def test_library_and_stdlib_frames_are_skipped(through):
     caller = through(lambda: through(issue_query))
     assert caller.file.startswith(f"{HERE}:{ISSUE_LINE}")
+
+
+def test_a_console_script_is_not_app_code():
+    # `bin/gunicorn`, `bin/uvicorn`: the bottom frame of a server process started from one.
+    assert not is_app_file(os.path.join(sysconfig.get_paths()["scripts"], "gunicorn"))
 
 
 @pytest.mark.skipif(sys.version_info < (3, 11), reason="columns need co_positions")
