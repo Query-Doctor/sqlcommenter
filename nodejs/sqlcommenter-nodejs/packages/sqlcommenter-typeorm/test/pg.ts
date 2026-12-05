@@ -138,9 +138,15 @@ export async function stored(client: pg.Client, pattern: string): Promise<string
  * so two call sites or two routes sending the same SQL share one stored entry. TypeORM takes the
  * module through its `driver` option.
  */
-function recordingDriver(): { driver: typeof pg; sent: string[] } {
+function recordingDriver(): { driver: typeof pg; sent: string[]; connections: () => number } {
   const sent: string[] = [];
+  let connections = 0;
   class RecordingClient extends pg.Client {
+    constructor(config?: string | pg.ClientConfig) {
+      super(config);
+      connections++;
+    }
+
     // @ts-expect-error pg's overloads don't survive a pass-through override
     query(config: any, ...rest: any[]) {
       const text = typeof config === "string" ? config : config?.text;
@@ -157,7 +163,7 @@ function recordingDriver(): { driver: typeof pg; sent: string[] } {
       super({ ...options, Client: RecordingClient } as pg.PoolConfig);
     }
   }
-  return { driver: { ...pg, Client: RecordingClient, Pool: RecordingPool } as typeof pg, sent };
+  return { driver: { ...pg, Client: RecordingClient, Pool: RecordingPool } as typeof pg, sent, connections: () => connections };
 }
 
 export type PostgresEnv = {
@@ -165,6 +171,8 @@ export type PostgresEnv = {
   ds: DataSource;
   /** Every statement text the driver sent since the test began. */
   sent: string[];
+  /** How many connections the DataSource has opened since it was created. */
+  connections(): number;
   /** The tags Query Doctor reads from the one stored statement matching `pattern`. */
   storedTags(pattern: string): Promise<Record<string, string>>;
   /** Every stored text matching `pattern`. */
@@ -184,6 +192,7 @@ export function describeOnPostgres(title: string, body: (env: PostgresEnv) => vo
       const env: PostgresEnv = {
         ds: undefined as unknown as DataSource,
         sent: recording.sent,
+        connections: recording.connections,
         async storedTags(pattern) {
           const texts = await stored(stats, pattern);
           assert.strictEqual(texts.length, 1, `one statement matching ${pattern}, got ${JSON.stringify(texts)}`);
