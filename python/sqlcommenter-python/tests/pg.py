@@ -4,8 +4,10 @@ The end-to-end tests need a Postgres with pg_stat_statements loaded, named in
 SQLCOMMENTER_PG as `user:password@host:port/db`; without it they are skipped.
 """
 import importlib
+import inspect
 import os
 import re
+import sys
 from urllib.parse import unquote
 
 import pytest
@@ -76,3 +78,36 @@ def call_site(file_tag):
     first = file_tag.split(";")[0].strip()
     match = re.search(r":(\d+)(?::\d+)?$", first)
     return first[: match.start()], int(match.group(1))
+
+
+def tags_of(pattern):
+    """The tags of the one stored statement text matching the LIKE `pattern`."""
+    return read_tags(recorded(pattern))
+
+
+def line_of(function, text):
+    """The line of `function`'s source that contains `text`."""
+    lines, first = inspect.getsourcelines(function)
+    return first + next(i for i, line in enumerate(lines) if text in line)
+
+
+_SAME = object()
+
+
+def assert_site(tags, path, line, at, func_name, func_name_before_3_11=_SAME):
+    """The tags name `path:line`, the column where `at` starts on that line, and `func_name`.
+
+    Python gives a column from 3.11 on. Before 3.11 code objects have no
+    qualified name, so `func_name` is the last part of it (or
+    `func_name_before_3_11`): `Repo.load` is sent as `load`.
+    """
+    assert call_site(tags["file"]) == (path, line), tags
+    if sys.version_info >= (3, 11):
+        with open(path) as source:
+            column = source.read().splitlines()[line - 1].index(at) + 1
+        assert tags["file"] == f"{path}:{line}:{column}", tags
+        expected = func_name
+    else:
+        assert tags["file"] == f"{path}:{line}", tags
+        expected = func_name.rsplit(".", 1)[-1] if func_name_before_3_11 is _SAME else func_name_before_3_11
+    assert tags.get("func_name") == expected, tags
