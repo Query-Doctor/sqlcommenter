@@ -8,6 +8,7 @@ import static com.querydoctor.sqlcommenter.hibernate.EndToEnd.storedOnce;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.querydoctor.sqlcommenter.hibernate.EndToEnd.Customer;
+import com.querydoctor.sqlcommenter.hibernate.EndToEnd.Note;
 import com.querydoctor.sqlcommenter.hibernate.EndToEnd.Purchase;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
@@ -42,7 +43,9 @@ class TransactionEndToEndTest {
 
   @BeforeAll
   static void start() {
-    factory = EndToEnd.factory();
+    // Hibernate writes an identity insert's `returning` itself, ahead of the comment, rather than
+    // leaving the driver to append it after (see the README).
+    factory = EndToEnd.factory(Map.of("hibernate.jdbc.use_get_generated_keys", "false"));
   }
 
   @AfterAll
@@ -140,6 +143,46 @@ class TransactionEndToEndTest {
 
     assertCallSite(
         storedOnce("update sqlc_customer %"), line, "anUpdateFoundByDirtyCheckingTagsTheLineThatFlushedIt");
+  }
+
+  @Test
+  void aChangeAfterTheInsertWasFlushedTagsTheLineThatFlushedIt() throws SQLException {
+    EntityManager em = factory.createEntityManager();
+    em.getTransaction().begin();
+    Customer customer = new Customer(105L, "flushed");
+    int persistLine = line() + 1;
+    em.persist(customer);
+    em.flush();
+    customer.name = "changed after the flush";
+    int commitLine = line() + 1;
+    em.getTransaction().commit();
+    em.close();
+
+    String method = "aChangeAfterTheInsertWasFlushedTagsTheLineThatFlushedIt";
+    assertCallSite(storedOnce("insert into sqlc_customer %"), persistLine, method);
+    assertCallSite(storedOnce("update sqlc_customer %"), commitLine, method);
+  }
+
+  // An identity id makes persist insert at once. The collection's rows are queued as their own
+  // action, which no persist names, so they keep the line that flushed them.
+  @Test
+  void anIdentityInsertTagsPersistAndWhatFollowsTagsTheFlush() throws SQLException {
+    EntityManager em = factory.createEntityManager();
+    em.getTransaction().begin();
+    Note note = new Note();
+    note.text = "new";
+    note.labels.add("label");
+    int persistLine = line() + 1;
+    em.persist(note);
+    note.text = "changed before the commit";
+    int commitLine = line() + 1;
+    em.getTransaction().commit();
+    em.close();
+
+    String method = "anIdentityInsertTagsPersistAndWhatFollowsTagsTheFlush";
+    assertCallSite(storedOnce("insert into sqlc_note %"), persistLine, method);
+    assertCallSite(storedOnce("update sqlc_note %"), commitLine, method);
+    assertCallSite(storedOnce("insert into sqlc_note_label %"), commitLine, method);
   }
 
   @Test
