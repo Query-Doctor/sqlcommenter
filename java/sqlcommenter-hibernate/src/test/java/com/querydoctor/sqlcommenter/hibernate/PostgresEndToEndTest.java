@@ -89,6 +89,7 @@ class PostgresEndToEndTest {
       assertEquals("/customers/{id}", tags.get("route"));
       assertEquals("GET", tags.get("method"));
       assertEquals(FILE + ":" + line, callSite(tags));
+      assertEquals("PostgresEndToEndTest.aStatementInASpringRequestCarriesTheRouteAndMethod", tags.get("func_name"));
     } finally {
       RequestContextHolder.resetRequestAttributes();
     }
@@ -101,7 +102,9 @@ class PostgresEndToEndTest {
     em.createQuery("select p from Purchase p where p.status = :s", Purchase.class).setParameter("s", "open").getResultList();
     em.close();
 
-    assertEquals(FILE + ":" + line, callSite(readTags(recorded("sqlc_purchase"))));
+    Map<String, String> tags = readTags(recorded("sqlc_purchase"));
+    assertEquals(FILE + ":" + line, callSite(tags));
+    assertEquals("PostgresEndToEndTest.aJpqlQueryTagsTheCallSite", tags.get("func_name"));
   }
 
   @Test
