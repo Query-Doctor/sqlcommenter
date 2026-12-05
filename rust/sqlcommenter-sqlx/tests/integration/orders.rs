@@ -21,8 +21,8 @@ impl OrderRepo {
     }
 }
 
-/// Prepares through `tag!`, then runs the statement through `tag!` again: the text keeps
-/// the one comment written at prepare time.
+/// Prepares through `tag!`, then runs the statement through `tag!` again: it runs with the
+/// second call's comment, in place of the first.
 pub async fn find_order_owner(conn: &mut PgConnection, id: i32) -> sqlx::Result<Option<i32>> {
     let statement = tag!(&mut *conn)
         .prepare("select user_id from orders where id = $1".into_sql_str())

@@ -40,6 +40,33 @@ pub fn tag_sql(sql: SqlStr, comment: &str) -> SqlStr {
     }
 }
 
+/// The text a query runs with: `sql` tagged with `comment`, after removing a comment this crate
+/// appended earlier. A statement prepared through `tag!` keeps the prepare call's comment in
+/// its text, and sqlx runs a prepared statement by that text, so without the swap it would
+/// name the call site and request that prepared it instead of the ones that run it. A
+/// comment the app wrote is kept, as `tag_sql` keeps it.
+fn retag_sql(sql: SqlStr, comment: &str) -> SqlStr {
+    match without_own_comment(sql.as_str()) {
+        Some(bare) => tag_sql(AssertSqlSafe(bare).into_sql_str(), comment),
+        None => tag_sql(sql, comment),
+    }
+}
+
+/// `sql` without its trailing comment when this crate wrote it, keeping a trailing `;`.
+fn without_own_comment(sql: &str) -> Option<String> {
+    let sql = sql.trim_end();
+    let (body, semicolon) = match sql.strip_suffix(';') {
+        Some(body) => (body.trim_end(), ";"),
+        None => (sql, ""),
+    };
+    let body = body.strip_suffix("*/")?;
+    let start = body.rfind("/*")?;
+    let own = format!("/*db_driver='{}',", crate::DB_DRIVER);
+    body[start..]
+        .starts_with(&own)
+        .then(|| format!("{}{semicolon}", &body[..start]))
+}
+
 /// A query whose SQL text gets the comment; arguments, statement and persistence pass through.
 struct TaggedQuery<Q> {
     inner: Q,
@@ -48,7 +75,7 @@ struct TaggedQuery<Q> {
 
 impl<'q, DB: Database, Q: Execute<'q, DB>> Execute<'q, DB> for TaggedQuery<Q> {
     fn sql(self) -> SqlStr {
-        tag_sql(self.inner.sql(), &self.comment)
+        retag_sql(self.inner.sql(), &self.comment)
     }
 
     fn statement(&self) -> Option<&DB::Statement> {
@@ -206,6 +233,17 @@ mod tests {
             tag_sql(SqlStr::from_static("select 1 ;"), TAG).as_str(),
             "select 1/*db_driver='sqlx'*/;"
         );
+    }
+
+    #[test]
+    fn running_replaces_the_comment_this_crate_wrote_and_keeps_the_apps() {
+        let run = |sql: &'static str| retag_sql(SqlStr::from_static(sql), TAG);
+        assert_eq!(
+            run("select 1/*db_driver='sqlx',file='a.rs%3A1%3A2',func_name='f'*/;").as_str(),
+            "select 1/*db_driver='sqlx'*/;"
+        );
+        assert_eq!(run("select 1 /*app='x'*/").as_str(), "select 1 /*app='x'*/");
+        assert_eq!(run("select 1").as_str(), "select 1/*db_driver='sqlx'*/");
     }
 
     #[test]

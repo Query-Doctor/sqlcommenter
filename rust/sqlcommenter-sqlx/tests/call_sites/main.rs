@@ -108,3 +108,55 @@ async fn two_call_sites_on_one_pooled_connection_each_send_their_own_text() -> s
     assert_eq!(stats, [(first, 3)]);
     Ok(())
 }
+
+/// sqlx runs a prepared statement by its text, so the text names the call site that runs it,
+/// and the request it runs in, not the ones that prepared it.
+#[tokio::test]
+#[ignore = "needs Postgres with pg_stat_statements; set SQLCOMMENTER_TEST_DATABASE_URL"]
+async fn a_statement_prepared_in_one_function_names_the_function_that_runs_it() -> sqlx::Result<()>
+{
+    let _turn = DATABASE.lock().await;
+    let mut conn = PgConnection::connect(&database_url()).await?;
+    sqlx::raw_sql(
+        "create table if not exists owners (id int primary key, name text not null);
+         insert into owners values (1, 'ada') on conflict do nothing;",
+    )
+    .execute(&mut conn)
+    .await?;
+    let mut reader = PgConnection::connect(&database_url()).await?;
+    let pid = backend_pid(&mut conn).await?;
+
+    let statement = owners::prepare_owner_lookup(&mut conn).await?;
+    assert_eq!(
+        owners::run_owner_lookup(&mut conn, &statement, "ada").await?,
+        1
+    );
+    let outside = sent(&mut reader, pid).await?;
+    let request = sqlcommenter_axum::RequestKeys::new("GET", Some("/owners/{name}"));
+    let in_request = request
+        .scope(owners::run_owner_lookup(&mut conn, &statement, "ada"))
+        .await?;
+    assert_eq!(in_request, 1);
+    let inside = sent(&mut reader, pid).await?;
+
+    for text in [&outside, &inside] {
+        assert!(
+            text.starts_with("select id from owners where name = $1/*"),
+            "{text}"
+        );
+    }
+    assert_site(&outside, RUN_OWNER_LOOKUP, "run_owner_lookup");
+    assert_tags(
+        &inside,
+        &[
+            ("db_driver", "sqlx"),
+            ("file", RUN_OWNER_LOOKUP),
+            ("func_name", "run_owner_lookup"),
+            ("method", "GET"),
+            ("route", "/owners/{name}"),
+        ],
+    );
+    Ok(())
+}
+
+const RUN_OWNER_LOOKUP: &str = "tests/call_sites/owners.rs:36:20";

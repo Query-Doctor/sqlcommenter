@@ -57,8 +57,8 @@ async fn postgres_records_each_statement_with_its_caller() -> sqlx::Result<()> {
     .await?;
 
     // Each statement decoded as Query Doctor reads it: function, then the exact call site.
-    // `find_order_owner` prepares at line 27 and runs the statement at line 33; the text
-    // Postgres holds is the one written at prepare time.
+    // `find_order_owner` prepares at line 27 and runs the statement at line 33; Postgres
+    // records the run, so it names line 33.
     let sites: BTreeMap<String, String> = recorded
         .iter()
         .map(|sql| {
@@ -77,7 +77,7 @@ async fn postgres_records_each_statement_with_its_caller() -> sqlx::Result<()> {
                     "count_users_in_background",
                     "tests/integration/users.rs:28:24"
                 ),
-                ("find_order_owner", "tests/integration/orders.rs:27:21"),
+                ("find_order_owner", "tests/integration/orders.rs:33:25"),
                 ("list_orders", "tests/integration/orders.rs:9:20"),
                 ("load_user", "tests/integration/users.rs:9:20"),
                 ("rename_user", "tests/integration/users.rs:18:18"),
