@@ -24,7 +24,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.api.extension.ExtendWith;
 
 /**
  * Statements inside a transaction, including the writes Hibernate holds until it flushes.
@@ -34,7 +34,7 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
  * framework code (a {@code @Transactional} proxy committing) where the first app frame is some
  * caller that never touched the entity.
  */
-@EnabledIfEnvironmentVariable(named = "SQLCOMMENTER_PG", matches = ".+")
+@ExtendWith(NeedsPostgres.class)
 class TransactionEndToEndTest {
   static final String FILE = EndToEnd.testFile(TransactionEndToEndTest.class);
 

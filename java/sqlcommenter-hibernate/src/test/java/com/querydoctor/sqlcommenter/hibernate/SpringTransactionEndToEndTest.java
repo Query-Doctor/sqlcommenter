@@ -15,7 +15,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.orm.jpa.JpaTransactionManager;
 import org.springframework.orm.jpa.SharedEntityManagerCreator;
@@ -27,7 +27,7 @@ import org.springframework.transaction.interceptor.TransactionInterceptor;
  * A {@code @Transactional} method. Spring's nested transactions are not tested here: with JPA they
  * throw NestedTransactionNotSupportedException, since HibernateJpaDialect has no savepoint support.
  */
-@EnabledIfEnvironmentVariable(named = "SQLCOMMENTER_PG", matches = ".+")
+@ExtendWith(NeedsPostgres.class)
 class SpringTransactionEndToEndTest {
   static final String FILE = EndToEnd.testFile(SpringTransactionEndToEndTest.class);
 
