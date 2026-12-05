@@ -3,6 +3,7 @@ package shop_test
 import (
 	"context"
 	"database/sql"
+	"sort"
 	"strings"
 	"testing"
 
@@ -11,8 +12,10 @@ import (
 	"github.com/acme/shop/billing"
 	"github.com/acme/shop/ent"
 	"github.com/acme/shop/ent/customer"
+	"github.com/jackc/pgx/v5"
 	"github.com/jmoiron/sqlx"
 	"github.com/query-doctor/sqlcommenter/go/sqlcommenter-sql/pgxcommenter"
+	"github.com/query-doctor/sqlcommenter/go/sqlcommenter-sql/route"
 	"github.com/uptrace/bun"
 	"github.com/uptrace/bun/dialect/pgdialect"
 	"gorm.io/driver/postgres"
@@ -313,4 +316,63 @@ func TestPreparedStatementKeepsThePrepareSite(t *testing.T) {
 		expectSite(t, q.sql, "database/sql", prepareSite, "", "")
 	}
 	checkStored(t, admin, "database/sql", prepareSite)
+}
+
+// One call site serving two routes on one connection: the statement cache,
+// keyed by text, holds one statement per route, so a cached statement never
+// runs under the other route's tags.
+func TestStatementCacheKeepsRoutesApart(t *testing.T) {
+	ctx := context.Background()
+	for _, c := range []struct {
+		name, driver string
+		open         func(t *testing.T) (run func(context.Context) error, prepared func() []string)
+		s            site
+	}{
+		{"database/sql", "database/sql", func(t *testing.T) (func(context.Context) error, func() []string) {
+			db, _ := openRecorded(t, 1)
+			return func(ctx context.Context) error { return sqlWidgetA(ctx, db) }, preparedOn(t, db)
+		}, siteAt(t, sameFile, "sqlA", "shop_test.sqlWidgetA")},
+		{"pgx", "pgx", func(t *testing.T) (func(context.Context) error, func() []string) {
+			db, pool, _ := openPgx(t, 1)
+			return func(ctx context.Context) error { return pgxWidgetA(ctx, db) }, func() []string {
+				rows, err := pool.Query(ctx, "SELECT statement FROM pg_prepared_statements")
+				if err != nil {
+					t.Fatal(err)
+				}
+				out, err := pgx.CollectRows(rows, pgx.RowTo[string])
+				if err != nil {
+					t.Fatal(err)
+				}
+				return out
+			}
+		}, siteAt(t, sameFile, "pgxA", "shop_test.pgxWidgetA")},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			setupDB(t,
+				"DROP TABLE IF EXISTS widgets",
+				"CREATE TABLE widgets (id bigint PRIMARY KEY, name text NOT NULL)",
+				"INSERT INTO widgets VALUES (1, 'bolt')",
+			)
+			run, prepared := c.open(t)
+			a := route.NewContext(ctx, "/widgets/{id}", "GET")
+			b := route.NewContext(ctx, "/shops/{shop}/widgets/{id}", "GET")
+			for _, rctx := range []context.Context{a, b, a, b} {
+				if err := run(rctx); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var mine []string
+			for _, p := range prepared() {
+				if strings.HasPrefix(p, "SELECT name FROM widgets WHERE id = $1/*") {
+					mine = append(mine, p)
+				}
+			}
+			if len(mine) != 2 {
+				t.Fatalf("prepared %q, want one statement per route", mine)
+			}
+			sort.Strings(mine)
+			expectSite(t, mine[0], c.driver, c.s, "/shops/{shop}/widgets/{id}", "GET")
+			expectSite(t, mine[1], c.driver, c.s, "/widgets/{id}", "GET")
+		})
+	}
 }
