@@ -2,11 +2,13 @@ import { alreadyHasTrailingComment, appendComment, serializeTags, type Tag } fro
 import { als } from "./als.js";
 import { pushW3CTraceContext } from "./tracing.js";
 import { resolveFilePath } from "./path.js";
+import { AsyncLocalStorage } from "node:async_hooks";
 
 const LIBRARY_NAME = "sqlcommenter-typeorm";
 
 type DataSourceLike = {
   createQueryRunner: (...args: any[]) => QueryRunnerLike;
+  manager?: object;
 };
 
 type QueryRunnerLike = {
@@ -197,7 +199,7 @@ function patchQueryRunnerPrototype(proto: any) {
       try {
         const [query] = args;
         if (typeof query === "string" && !alreadyHasTrailingComment(query)) {
-          const caller = traceCaller();
+          const caller = traceCaller() ?? entryCaller.getStore();
           const requestContext = als.getStore();
           const tags: Tag[] = [
             [WellKnownFields.dbDriver, "typeorm"],
@@ -228,6 +230,60 @@ function patchQueryRunnerPrototype(proto: any) {
 }
 
 /**
+ * The app's call into an EntityManager method, taken when the call begins.
+ *
+ * A query's own stack does not always reach the app. V8 follows an awaited promise back to the
+ * async function awaiting it, but not a promise an async function returns without awaiting, and
+ * TypeORM does that: `async insert() { return this.createQueryBuilder()...execute() }`. Once
+ * `execute` awaits, the INSERT it sends has no app frame below it, so `repository.insert()` sent
+ * no `file`. Every Repository method goes through the EntityManager, and the app's frame is on
+ * the stack when an EntityManager method is called, so the caller is taken there and carried to
+ * the query. A query uses it only when its own stack has no app frame.
+ */
+const entryCaller = new AsyncLocalStorage<CallerInfo>();
+// True while an EntityManager method runs synchronously: the methods it calls inside TypeORM
+// would find the same app frame, so they skip the stack walk.
+let inEntry = false;
+
+function patchEntityManager(manager: object) {
+  for (
+    let proto = Object.getPrototypeOf(manager);
+    proto && proto !== Object.prototype && !Object.prototype.hasOwnProperty.call(proto, PATCHED);
+    proto = Object.getPrototypeOf(proto)
+  ) {
+    for (const name of Object.getOwnPropertyNames(proto)) {
+      const descriptor = Object.getOwnPropertyDescriptor(proto, name);
+      if (name === "constructor" || typeof descriptor?.value !== "function") {
+        continue;
+      }
+      const original = descriptor.value;
+      proto[name] = function (this: unknown, ...args: unknown[]) {
+        if (inEntry) {
+          return Reflect.apply(original, this, args);
+        }
+        // An entry with no app frame of its own, such as TypeORM calling the manager after an
+        // await, keeps the caller of the entry that led to it.
+        let caller: CallerInfo | undefined;
+        try {
+          caller = traceCaller();
+        } catch {
+          // never let caller tracing break the call
+        }
+        inEntry = true;
+        try {
+          return caller
+            ? entryCaller.run(caller, () => Reflect.apply(original, this, args))
+            : Reflect.apply(original, this, args);
+        } finally {
+          inEntry = false;
+        }
+      };
+    }
+    proto[PATCHED] = true;
+  }
+}
+
+/**
  * Patches a TypeORM DataSource to append sqlcommenter tags to all queries.
  * Call this after creating the DataSource (before or after initialize).
  *
@@ -252,5 +308,8 @@ export function patchTypeORM<T extends DataSourceLike>(dataSource: T): T {
       return queryRunner;
     },
   });
+  if (dataSource.manager) {
+    patchEntityManager(dataSource.manager);
+  }
   return dataSource;
 }
