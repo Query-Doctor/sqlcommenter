@@ -2,12 +2,15 @@
 
 namespace QueryDoctor\SqlCommenter\Eloquent\Tests\EndToEnd;
 
+use Fiber;
+use Generator;
 use Illuminate\Database\Capsule\Manager as Capsule;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use PHPUnit\Framework\TestCase;
 use QueryDoctor\SqlCommenter\Eloquent\Comments;
 use QueryDoctor\SqlCommenter\Eloquent\SqlCommenter;
+use ReflectionMethod;
 
 /**
  * End to end: the comment reaches Postgres and Query Doctor reads the call site from it.
@@ -99,7 +102,70 @@ final class PostgresEndToEndTest extends TestCase
 
         $text = self::recorded('from "sqlc_customer" where "sqlc_customer"."id"');
         fwrite(STDERR, "\nlazy load stored: {$text}\n");
-        $this->assertSame([__FILE__, $line], self::callSite(self::readTags($text)['file']));
+        $tags = self::readTags($text);
+        $this->assertSame([__FILE__, $line], self::callSite($tags['file']));
+        $this->assertSame('PostgresEndToEndTest.testALazyLoadTagsTheLineThatTouchedTheRelation', $tags['func_name']);
+    }
+
+    public function testALazyLoadInALoopTagsTheLineInTheLoop(): void
+    {
+        $line = null;
+        foreach (Purchase::query()->get() as $purchase) {
+            $line = __LINE__ + 1;
+            $this->assertSame('a', $purchase->customer->name);
+        }
+
+        $tags = self::readTags(self::recorded('from "sqlc_customer" where "sqlc_customer"."id"'));
+        $this->assertSame([__FILE__, $line], self::callSite($tags['file']));
+        $this->assertSame('PostgresEndToEndTest.testALazyLoadInALoopTagsTheLineInTheLoop', $tags['func_name']);
+    }
+
+    // PHP runs one thread per request. Generators and fibers are where its code stops and
+    // resumes, so they stand in for the awaits and threads of other runtimes.
+    public function testAQueryAfterAGeneratorResumesNamesTheGenerator(): void
+    {
+        foreach (self::customerIdsAfterAYield() as $_) {
+        }
+
+        $tags = self::readTags(self::recorded('m_generator'));
+        $line = (new ReflectionMethod(self::class, 'customerIdsAfterAYield'))->getStartLine() + 3;
+        $this->assertSame([__FILE__, $line], self::callSite($tags['file']));
+        $this->assertSame('PostgresEndToEndTest.customerIdsAfterAYield', $tags['func_name']);
+    }
+
+    private static function customerIdsAfterAYield(): Generator
+    {
+        yield 0;
+        yield Capsule::table('sqlc_customer')->select('id as m_generator')->get();
+    }
+
+    public function testACursorTagsTheLineThatStartedIterating(): void
+    {
+        // cursor() sends its query from inside a generator, when the loop first asks for a row.
+        $line = __LINE__ + 1;
+        foreach (Customer::query()->select('id as m_cursor')->cursor() as $_) {
+        }
+
+        $tags = self::readTags(self::recorded('m_cursor'));
+        $this->assertSame([__FILE__, $line], self::callSite($tags['file']));
+        $this->assertSame('PostgresEndToEndTest.testACursorTagsTheLineThatStartedIterating', $tags['func_name']);
+    }
+
+    public function testAQueryInAResumedFiberNamesTheMethodHoldingIt(): void
+    {
+        $line = null;
+        $fiber = new Fiber(function () use (&$line): void {
+            Fiber::suspend();
+            $line = __LINE__ + 1;
+            Capsule::table('sqlc_customer')->select('id as m_fiber')->get();
+        });
+        $fiber->start();
+        $this->assertTrue($fiber->isSuspended());
+        $fiber->resume();
+
+        $tags = self::readTags(self::recorded('m_fiber'));
+        $this->assertSame([__FILE__, $line], self::callSite($tags['file']));
+        $this->assertSame('PostgresEndToEndTest.testAQueryInAResumedFiberNamesTheMethodHoldingIt', $tags['func_name']);
     }
 
     public function testAQueryInATransactionCallbackNamesTheMethodHoldingTheCallback(): void
