@@ -90,14 +90,14 @@ public sealed class SqlCommenterConnection : DbConnection
     /// <inheritdoc />
     public override Task CloseAsync() => Inner.CloseAsync();
 
-    /// <inheritdoc />
+    /// <summary>Begins a transaction on the inner connection, wrapped so its <c>Connection</c> is this wrapper.</summary>
     protected override DbTransaction BeginDbTransaction(IsolationLevel isolationLevel) =>
-        Inner.BeginTransaction(isolationLevel);
+        new SqlCommenterTransaction(this, Inner.BeginTransaction(isolationLevel));
 
-    /// <inheritdoc />
-    protected override ValueTask<DbTransaction> BeginDbTransactionAsync(
+    /// <inheritdoc cref="BeginDbTransaction" />
+    protected override async ValueTask<DbTransaction> BeginDbTransactionAsync(
         IsolationLevel isolationLevel, CancellationToken cancellationToken) =>
-        Inner.BeginTransactionAsync(isolationLevel, cancellationToken);
+        new SqlCommenterTransaction(this, await Inner.BeginTransactionAsync(isolationLevel, cancellationToken).ConfigureAwait(false));
 
     /// <inheritdoc />
     public override void EnlistTransaction(System.Transactions.Transaction? transaction) =>

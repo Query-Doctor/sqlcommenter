@@ -114,6 +114,11 @@ awaited opening the connection, they may not be.
 A command's `Connection` is the wrapped `NpgsqlConnection`, not the wrapper. Dapper reads that
 type name to decide that Postgres takes array parameters, which keeps `= ANY(@ids)` working.
 
+A transaction begun on the wrapper is a `SqlCommenterTransaction`, whose `Connection` is the
+wrapper, so code that queries through `transaction.Connection` is tagged. Code that needs the
+driver's own transaction, such as a command created on `connection.Inner` or EF Core's
+`UseTransaction`, takes `transaction.Inner`.
+
 Commands you create on `connection.Inner` are not tagged, and the wrapper does not offer
 `DbBatch` (`CanCreateBatch` is false).
 

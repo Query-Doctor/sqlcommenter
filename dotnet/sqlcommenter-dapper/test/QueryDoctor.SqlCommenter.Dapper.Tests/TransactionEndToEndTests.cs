@@ -57,6 +57,22 @@ public sealed class TransactionEndToEndTests : IDisposable
         AssertCallSite(ReadTags(Recorded("UPDATE sqlc_customer")), ThisFile(), writeLine, method);
     }
 
+    /// <summary>
+    /// Repository code often takes only the transaction, and queries through its
+    /// <c>Connection</c>: that has to be the wrapper, or the statement goes out untagged.
+    /// </summary>
+    [Fact]
+    public void AQueryThroughTheTransactionsConnectionTagsItsLine()
+    {
+        using var transaction = _connection.BeginTransaction();
+        var line = Line() + 1;
+        transaction.Connection!.Execute("UPDATE sqlc_customer SET name = name WHERE id = @id", new { id = 1 }, transaction);
+        transaction.Commit();
+
+        AssertCallSite(ReadTags(Recorded("UPDATE sqlc_customer")), ThisFile(), line,
+            "TransactionEndToEndTests.AQueryThroughTheTransactionsConnectionTagsItsLine");
+    }
+
     [Fact]
     public async Task AStatementInATransactionScopeTagsItsLine()
     {
