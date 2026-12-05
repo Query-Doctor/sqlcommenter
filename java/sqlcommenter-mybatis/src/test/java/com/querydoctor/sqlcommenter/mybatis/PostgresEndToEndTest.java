@@ -25,6 +25,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.apache.ibatis.mapping.Environment;
 import org.apache.ibatis.session.ExecutorType;
 import org.apache.ibatis.session.SqlSession;
 import org.apache.ibatis.session.SqlSessionFactory;
@@ -82,12 +83,29 @@ class PostgresEndToEndTest {
   static void start() throws SQLException, IOException {
     requirePostgres();
     createTables();
+    factory = newFactory(jdbcUrl());
+  }
+
+  /** A factory built from mybatis-config.xml, with its own connection pool. */
+  static SqlSessionFactory newFactory(String url) throws IOException {
     Properties properties = new Properties();
-    properties.setProperty("url", jdbcUrl());
+    properties.setProperty("url", url);
     try (InputStream config =
         PostgresEndToEndTest.class.getResourceAsStream("mybatis-config.xml")) {
-      factory = new SqlSessionFactoryBuilder().build(config, properties);
+      return new SqlSessionFactoryBuilder().build(config, properties);
     }
+  }
+
+  /** Every statement {@code factory} sends from now on is also recorded in {@code sent}. */
+  static void record(SqlSessionFactory factory, SentSql sent) {
+    Environment environment = factory.getConfiguration().getEnvironment();
+    factory
+        .getConfiguration()
+        .setEnvironment(
+            new Environment(
+                environment.getId(),
+                environment.getTransactionFactory(),
+                sent.wrap(environment.getDataSource())));
   }
 
   // The tests that only read use autocommit sessions: inside an open transaction Postgres keeps
