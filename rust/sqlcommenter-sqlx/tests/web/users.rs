@@ -10,3 +10,11 @@ pub async fn load_user(pool: &PgPool, id: i32) -> sqlx::Result<String> {
         .fetch_one(tag!(pool))
         .await
 }
+
+/// A second call site, for a second route in the concurrent-request tests.
+pub async fn shout_user(pool: &PgPool, id: i32) -> sqlx::Result<String> {
+    sqlx::query_scalar("select upper(name) from routed_users where id = $1")
+        .bind(id)
+        .fetch_one(tag!(pool))
+        .await
+}
