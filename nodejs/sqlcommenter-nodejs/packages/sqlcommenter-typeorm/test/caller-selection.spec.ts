@@ -49,3 +49,50 @@ test("returns no caller, not a Node frame, when the app's frame is out of view",
   ].join("\n");
   assert.strictEqual(callerFromStack(stack), undefined);
 });
+
+// TypeORM 1.x under source maps: its maps name `src/` files beside `node_modules`, so every
+// TypeORM frame reads as the app's. The files V8 ran are still under `node_modules`.
+const typeorm1 = {
+  formatted: [
+    "Error",
+    "    at traceCaller (/app/node_modules/@query-doctor/sqlcommenter-typeorm/dist/cjs/index.js:64:17)",
+    "    at Object.apply (/app/node_modules/@query-doctor/sqlcommenter-typeorm/dist/cjs/index.js:99:22)",
+    "    at SelectQueryBuilder.loadRawResults (/app/src/query-builder/SelectQueryBuilder.ts:3916:43)",
+    "    at async SelectQueryBuilder.executeEntitiesAndRawResults (/app/src/query-builder/SelectQueryBuilder.ts:3638:37)",
+    "    at async OrderService.list (/app/src/orders.service.ts:14:12)",
+  ].join("\n"),
+  ran: [
+    "/app/node_modules/@query-doctor/sqlcommenter-typeorm/dist/cjs/index.js",
+    "/app/node_modules/typeorm/query-builder/SelectQueryBuilder.js",
+    "/app/node_modules/typeorm/query-builder/SelectQueryBuilder.js",
+    "/app/dist/orders.service.js",
+  ],
+};
+
+test("skips a library frame whose source map names a file outside node_modules", () => {
+  const caller = callerFromStack(typeorm1.formatted, typeorm1.ran);
+  assert.ok(caller?.file.endsWith("/src/orders.service.ts:14:12"), caller?.file);
+  assert.strictEqual(caller?.symbol, "OrderService.list");
+});
+
+// A bundle with source maps: the app and its libraries run from one file, and only the mapped
+// paths tell them apart.
+test("skips a bundled library frame by its mapped path", () => {
+  const stack = [
+    "Error",
+    "    at traceCaller (/app/node_modules/@query-doctor/sqlcommenter-typeorm/src/index.ts:64:17)",
+    "    at Object.apply (/app/node_modules/@query-doctor/sqlcommenter-typeorm/src/index.ts:99:22)",
+    "    at SelectQueryBuilder.loadRawResults (/app/node_modules/typeorm/query-builder/SelectQueryBuilder.js:3916:43)",
+    "    at async OrderService.list (/app/src/orders.service.ts:14:12)",
+  ].join("\n");
+  const ran = ["/app/dist/main.js", "/app/dist/main.js", "/app/dist/main.js"];
+  const caller = callerFromStack(stack, ran);
+  assert.ok(caller?.file.endsWith("/src/orders.service.ts:14:12"), caller?.file);
+});
+
+test("ignores the files V8 ran when their count doesn't match the formatted frames", () => {
+  // One file too few: pairing them by position would check each frame against its neighbour's
+  // file, so only the formatted frames are judged.
+  const caller = callerFromStack(typeorm1.formatted, typeorm1.ran.slice(1));
+  assert.ok(caller?.file.endsWith("/src/query-builder/SelectQueryBuilder.ts:3916:43"), caller?.file);
+});
