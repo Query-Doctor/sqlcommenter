@@ -6,6 +6,8 @@ namespace Shop;
 /// <summary>Application code, outside the test project, that queries through EF Core.</summary>
 public static class CustomerQueries
 {
+    public static string SourceFile => ThisFile();
+
     /// <returns>The customers' names, and the line that queried them.</returns>
     public static async Task<(IReadOnlyList<string> Names, int Line)> NamesAsync(ShopContext db)
     {
@@ -15,4 +17,6 @@ public static class CustomerQueries
     }
 
     private static int Line([CallerLineNumber] int line = 0) => line;
+
+    private static string ThisFile([CallerFilePath] string file = "") => file;
 }
