@@ -3,6 +3,14 @@
   "version": "2.0.0",
   "description": "Middleware and wrappers to correlate SQL statements from Knex.js and Express.js",
   "main": "index.js",
+  "files": [
+    "index.js",
+    "caller.js",
+    "hooks.js",
+    "path.js",
+    "util.js",
+    "provider"
+  ],
   "directories": {
     "test": "test"
   },
