@@ -61,6 +61,10 @@ The place in the application that sent the statement: `path:line` or `path:line:
   placeholder column such as `:1`.
 - The frame is the first one that belongs to the application: frames from the ORM, the driver,
   the integration and the language runtime are skipped.
+- A write the ORM queues and sends later, at a flush or a commit, SHOULD name the application
+  call that queued it, such as `persist` or `remove`, when the integration can see that call.
+  Otherwise it names the application frame that caused the flush, such as `commit`, `flush` or
+  `SaveChanges`.
 
 `file` SHOULD be sent whenever a call site is known, even when no other key is. Query Doctor
 uses it to link a statement to its code and to leave out statements sent from tests.
