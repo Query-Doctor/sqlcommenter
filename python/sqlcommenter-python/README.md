@@ -98,6 +98,15 @@ app = FastAPI()
 app.add_middleware(SQLCommenterMiddleware)
 ```
 
+`route` is the full path pattern, with the prefixes of `include_router()` and the path of a
+mounted app in front, such as `/api/v1/items/{item_id}` or `/shops/{shop_id}/orders/{order_id}`.
+Add the middleware to the app you serve: a mounted app that has it alone sends its routes
+without the mount's path, as Starlette gives a mounted app the path its mount matched
+(`/shops/5`), not the mount's pattern. A request no route matches carries `method` and no
+`route` or `controller`. The middleware matches the route as the request arrives, so a query
+from a middleware added before it, which runs before FastAPI routes the request, carries the
+route too.
+
 
 ### psycopg2
 

@@ -17,14 +17,19 @@
 from __future__ import annotations
 
 from contextvars import ContextVar
-from typing import Optional
 
 try:
     import fastapi
     from fastapi import FastAPI
-    from starlette.routing import Match, Route
+    from starlette.routing import Match
 except ImportError:
     fastapi = None
+
+try:
+    # FastAPI 0.137.2 and later: yields the routes include_router() nests, with their full paths.
+    from fastapi.routing import iter_route_contexts
+except ImportError:
+    iter_route_contexts = None
 
 context = ContextVar("context", default={})
 
@@ -62,6 +67,11 @@ class SQLCommenterMiddleware:
         if not isinstance(scope["app"], FastAPI):
             return await self.app(scope, receive, send)
 
+        # On a mounted app, the middleware of the app that mounts it has
+        # matched the route with the mount's path in front, and this one can't.
+        if context.get():
+            return await self.app(scope, receive, send)
+
         fastapi_app = scope["app"]
         info = _get_fastapi_info(fastapi_app, scope)
         token = context.set(info)
@@ -81,19 +91,43 @@ def _get_fastapi_info(fastapi_app: FastAPI, scope) -> dict:
     if scope.get("method"):
         info["method"] = scope["method"]
 
-    route = _get_fastapi_route(fastapi_app, scope)
+    route = _get_fastapi_route(fastapi_app.router.routes, scope)
     if route:
-        info["controller"] = route.name
-        info["route"] = route.path
+        info["route"], name = route
+        if name:
+            info["controller"] = name
 
     return info
 
 
-def _get_fastapi_route(fastapi_app: FastAPI, scope) -> Optional[Route]:
-    for route in fastapi_app.router.routes:
-        # Determine if any route matches the incoming scope,
-        # and return the route name if found.
+def _get_fastapi_route(routes, scope, prefix=""):
+    """The full path and the name of the route the request reaches, or None."""
+    for route in _matchable(routes):
         match, child_scope = route.matches(scope)
-        if match == Match.FULL:
-            return child_scope.get("route")
+        if match != Match.FULL:
+            continue
+        # A Mount matches every path under its own and hands the rest to the
+        # app it mounts: the route is the one that app matches, behind the
+        # Mount's path. An app with no routes, such as StaticFiles, has none.
+        mounted = getattr(route, "routes", None)
+        if mounted is not None:
+            return _get_fastapi_route(mounted, {**scope, **child_scope}, prefix + (getattr(route, "path", "") or ""))
+        # A route class of another library may have no path.
+        path = getattr(route, "path", None)
+        return (prefix + path, getattr(route, "name", None)) if path else None
     return None
+
+
+def _matchable(routes):
+    """
+    The routes as the router matches them. Since FastAPI 0.137, include_router()
+    adds one node for the router it includes, with no path of its own.
+    """
+    if iter_route_contexts is not None:
+        return iter_route_contexts(routes)
+    # FastAPI 0.137.0 and 0.137.1 nest them without the public helper.
+    return [
+        candidate
+        for route in routes
+        for candidate in (route.effective_route_contexts() if hasattr(route, "effective_route_contexts") else [route])
+    ]
