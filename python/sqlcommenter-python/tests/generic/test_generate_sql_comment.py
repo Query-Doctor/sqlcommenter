@@ -35,5 +35,8 @@ class GenerateSqlCommentTests(TestCase):
     def test_none_is_left_out(self):
         self.assertEqual("/*b='1'*/", generate_sql_comment(a=None, b=1))
 
+    def test_an_empty_value_is_left_out(self):
+        self.assertEqual("/*c='0'*/", generate_sql_comment(a='', b=b'', c=0))
+
     def test_keys_are_sorted(self):
         self.assertEqual("/*a='1',b='2'*/", generate_sql_comment(b=2, a=1))
