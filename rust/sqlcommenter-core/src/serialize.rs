@@ -33,7 +33,8 @@ pub(crate) fn serialize_pair(key: &str, value: &str) -> String {
 }
 
 /// Builds `/*db_driver='…',file='…',func_name='…'*/`. The keys are written in this fixed
-/// order, which is the alphabetical order the Node reference sorts them into.
+/// order, which is the alphabetical order the Node reference sorts them into. A key whose
+/// value is empty is left out.
 pub fn serialize_comment(db_driver: &str, file: &str, func_name: &str) -> String {
     let tags = [
         ("db_driver", db_driver),
@@ -42,6 +43,7 @@ pub fn serialize_comment(db_driver: &str, file: &str, func_name: &str) -> String
     ];
     let parts: Vec<String> = tags
         .iter()
+        .filter(|(_, value)| !value.is_empty())
         .map(|(key, value)| serialize_pair(key, value))
         .collect();
     format!("/*{}*/", parts.join(","))
@@ -115,6 +117,14 @@ mod tests {
         assert_eq!(
             serialize_comment("sqlx", "src/a.rs:1:2", "load_user"),
             "/*db_driver='sqlx',file='src%2Fa.rs%3A1%3A2',func_name='load_user'*/"
+        );
+    }
+
+    #[test]
+    fn an_empty_value_is_left_out_never_sent_as_empty_quotes() {
+        assert_eq!(
+            serialize_comment("sqlx", "src/a.rs:1:2", ""),
+            "/*db_driver='sqlx',file='src%2Fa.rs%3A1%3A2'*/"
         );
     }
 
