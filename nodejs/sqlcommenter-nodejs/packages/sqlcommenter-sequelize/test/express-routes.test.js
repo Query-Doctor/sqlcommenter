@@ -119,6 +119,32 @@ pg.describeOnPostgres("Express request keys", function () {
                     expect(text).not.to.match(/abc123|s3cret|undefined|null/);
             });
 
+            it("sends the full pattern of a route in mounted and nested routers", async () => {
+                const { statuses, driver } = await serve((app) => {
+                    const items = express.Router();
+                    items.get("/items/:id", answer("mounted"));
+                    app.use("/api", items);
+                    const v1 = express.Router();
+                    v1.get("/items/:id", answer("nested"));
+                    const api = express.Router();
+                    api.use("/v1", v1);
+                    app.use("/api", api);
+                }, [["GET", "/api/items/abc123"], ["GET", "/api/v1/items/abc123"]]);
+                expect(statuses).to.deep.equal([200, 200]);
+                expect(keysOf(driver, "mounted")).to.deep.equal([{ db_driver: DRIVER, method: "GET", route: "/api/items/:id" }]);
+                expect(keysOf(driver, "nested")).to.deep.equal([{ db_driver: DRIVER, method: "GET", route: "/api/v1/items/:id" }]);
+            });
+
+            it("sends the path a parameterised mount matched, since Express keeps no mount pattern", async () => {
+                const { statuses, driver } = await serve((app) => {
+                    const posts = express.Router();
+                    posts.get("/posts/:postId", answer("posts"));
+                    app.use("/users/:userId", posts);
+                }, [["GET", "/users/5/posts/7"]]);
+                expect(statuses).to.deep.equal([200]);
+                expect(keysOf(driver, "posts")).to.deep.equal([{ db_driver: DRIVER, method: "GET", route: "/users/5/posts/:postId" }]);
+            });
+
             it("sends the route of a handler that runs after a body parser", async () => {
                 const { statuses, driver } = await serve((app) => {
                     app.use(express.json());

@@ -53,6 +53,22 @@ const attachCaller = (include, comments) => {
 };
 
 /**
+ * The matched route pattern, mount path included (`/api` + `/items/:id`), or undefined until a
+ * route has matched. Express sets `req.route` only once the router matches, so this is read for
+ * each query: middleware before the router, and a request no route matches, have none.
+ *
+ * `req.baseUrl` is the path the routers were mounted at as they matched this request, so a mount
+ * path with parameters (`app.use('/users/:id', router)`) contributes its values, not its pattern:
+ * Express keeps no mount pattern.
+ */
+const matchedRoute = (req) => {
+    const path = req.route && req.route.path;
+    if (path === undefined || path === null)
+        return undefined;
+    return `${req.baseUrl || ''}${String(path)}`;
+};
+
+/**
  * All available variables for the commenter are on the `util.fields` object
  * passing the include parameter will result in each item being excluded from
  * the commenter output
@@ -100,10 +116,7 @@ exports.wrapMainKnex = (Knex, include={}, options={}) => {
             const context = hook.getContext();
             if (context && context.req) {
                 comments.method = context.req.method;
-                // req.route is set only once the router matches, so it is read for each query.
-                // Middleware before the router, and a request no route matches, have none.
-                if (context.req.route)
-                    comments.route = context.req.route.path;
+                comments.route = matchedRoute(context.req);
             }
         }
 
