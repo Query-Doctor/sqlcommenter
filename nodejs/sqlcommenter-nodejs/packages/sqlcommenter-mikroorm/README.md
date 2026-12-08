@@ -62,13 +62,30 @@ Here are some examples of how to use it with different frameworks:
 
 #### Express
 
-```ts
-import { withRequestContext } from "@query-doctor/sqlcommenter-mikroorm/http";
+Use the first-party middleware. It works with Express 4 and 5:
 
-app.use((req, res, next) => {
-  withRequestContext({ route: req.route.path, method: req.method }, next);
-});
+```ts
+import { sqlcommenterExpress } from "@query-doctor/sqlcommenter-mikroorm/express";
+
+app.use(sqlcommenterExpress());
+app.get("/items/:id", handler); // its queries carry route='/items/:id'
 ```
+
+Register it with `app.use` before your routes and before any middleware that queries the
+database. Pass `context` to add fields: `sqlcommenterExpress({ context: (req) => ({ tenant: req.get("x-tenant") }) })`.
+
+What to expect:
+
+- Express picks a route only when it reaches the route's handlers, so the route is read when
+  each query runs. A query in a route handler carries the route pattern, with the router's
+  mount path in front (`/api` + `/items/:id`).
+- A query issued before a route matches (in global middleware such as a session lookup), and
+  every query of a request no route matches, carries `method` but no `route`.
+- A router mounted on a path with parameters (`app.use("/users/:id", router)`) contributes the
+  path it matched (`/users/42`), not the pattern, so each value becomes its own route.
+
+Don't read `req.route` in your own `app.use` middleware: Express hasn't set it there yet, so
+`req.route.path` throws on every request.
 
 #### Hono
 

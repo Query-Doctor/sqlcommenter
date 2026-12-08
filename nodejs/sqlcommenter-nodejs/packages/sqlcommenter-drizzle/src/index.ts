@@ -418,7 +418,10 @@ function patchSession(session: DriverSession) {
         if (!alreadyHasTrailingComment(query.sql)) {
           if (requestContext) {
             for (const key in requestContext) {
-              tags.push([key, String(requestContext[key])]);
+              // An unset field is left out, not sent as the string 'undefined' or 'null'.
+              const value = requestContext[key];
+              if (value === undefined || value === null) continue;
+              tags.push([key, String(value)]);
             }
           }
           const sqlComment = serializeTags(tags);

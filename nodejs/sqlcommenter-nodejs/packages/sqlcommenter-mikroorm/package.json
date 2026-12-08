@@ -38,6 +38,16 @@
         "types": "./dist/cjs/fastify.d.ts",
         "default": "./dist/cjs/fastify.js"
       }
+    },
+    "./express": {
+      "import": {
+        "types": "./dist/esm/express.d.ts",
+        "default": "./dist/esm/express.js"
+      },
+      "require": {
+        "types": "./dist/cjs/express.d.ts",
+        "default": "./dist/cjs/express.js"
+      }
     }
   },
   "devDependencies": {
@@ -47,6 +57,8 @@
     "@opentelemetry/core": "^2.8.0",
     "@types/node": "^20.19.43",
     "better-sqlite3": "^12.11.1",
+    "express4": "npm:express@^4.22.3",
+    "express5": "npm:express@^5.3.0",
     "fastify": "^5.12.8",
     "pg": "^8.23.1",
     "tsx": "^4.23.15",
