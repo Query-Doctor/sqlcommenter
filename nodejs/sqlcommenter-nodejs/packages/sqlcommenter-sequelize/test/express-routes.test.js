@@ -86,7 +86,20 @@ pg.describeOnPostgres("Express request keys", function () {
                     expect(text).not.to.match(/abc123|s3cret/);
             });
 
-            it("sends no route, and nothing of the URL, for a request no route matches", async () => {
+            it("sends the method and no route before a route matches, and the route from the handler", async () => {
+                const { statuses, driver } = await serve((app) => {
+                    app.use(async (req, res, next) => {
+                        await step("session");
+                        next();
+                    });
+                    app.get("/orders/:id", answer("handler"));
+                }, [["GET", "/orders/abc123"]]);
+                expect(statuses).to.deep.equal([200]);
+                expect(keysOf(driver, "session")).to.deep.equal([{ db_driver: DRIVER, method: "GET" }]);
+                expect(keysOf(driver, "handler")).to.deep.equal([{ db_driver: DRIVER, method: "GET", route: "/orders/:id" }]);
+            });
+
+            it("sends the method, no route and nothing of the URL, for a request no route matches", async () => {
                 const { statuses, driver } = await serve((app) => {
                     app.use(async (req, res, next) => {
                         await step("lookup");
@@ -99,8 +112,8 @@ pg.describeOnPostgres("Express request keys", function () {
                     });
                 }, [["GET", "/reset-password/abc123?token=s3cret"]]);
                 expect(statuses).to.deep.equal([404]);
-                expect(keysOf(driver, "lookup")).to.deep.equal([{ db_driver: DRIVER }]);
-                expect(keysOf(driver, "not-found")).to.deep.equal([{ db_driver: DRIVER }]);
+                expect(keysOf(driver, "lookup")).to.deep.equal([{ db_driver: DRIVER, method: "GET" }]);
+                expect(keysOf(driver, "not-found")).to.deep.equal([{ db_driver: DRIVER, method: "GET" }]);
                 expect(keysOf(driver, "handler")).to.deep.equal([]);
                 for (const { text } of driver.sent)
                     expect(text).not.to.match(/abc123|s3cret|undefined|null/);

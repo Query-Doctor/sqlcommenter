@@ -87,10 +87,12 @@ exports.wrapSequelize = (sequelize, include={}, options={}) => {
         
         if (sequelize.__middleware__) {
             const context = hook.getContext();
-            // req.route is set only once the router matches; middleware before it has none.
-            if (context && context.req && context.req.route) {
-                comments.route = context.req.route.path;
+            if (context && context.req) {
                 comments.method = context.req.method;
+                // req.route is set only once the router matches, so it is read for each query.
+                // Middleware before the router, and a request no route matches, have none.
+                if (context.req.route)
+                    comments.route = context.req.route.path;
             }
         }
 
