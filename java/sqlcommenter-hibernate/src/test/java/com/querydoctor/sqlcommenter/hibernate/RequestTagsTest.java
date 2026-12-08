@@ -1,6 +1,7 @@
 package com.querydoctor.sqlcommenter.hibernate;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -49,6 +50,19 @@ class RequestTagsTest {
     assertTrue(sql.contains("db_driver='hibernate'"), sql);
     assertTrue(sql.contains("func_name='RequestTagsTest.requestTagsCannotReplaceTheCallSite'"), sql);
     assertEquals(1, sql.split("file=").length - 1, sql);
+  }
+
+  // The attribute is a plain map an app can fill itself; an empty value in it is left out.
+  @Test
+  void anEmptyRequestTagIsLeftOut() {
+    RequestContextHolder.setRequestAttributes(
+        new FakeRequestAttributes(Map.of(ATTRIBUTE, Map.of("route", "", "controller", "", "method", "GET"))));
+
+    String sql = new SqlCommenterStatementInspector().inspect("select 1");
+
+    assertTrue(sql.contains("method='GET'"), sql);
+    assertFalse(sql.contains("route="), sql);
+    assertFalse(sql.contains("controller="), sql);
   }
 
   @Test
