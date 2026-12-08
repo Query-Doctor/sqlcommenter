@@ -44,7 +44,7 @@ class TransactionEndToEndTest {
   @BeforeAll
   static void start() {
     // Hibernate writes an identity insert's `returning` itself, ahead of the comment, rather than
-    // leaving the driver to append it after (see the README).
+    // leaving the driver to append it after.
     factory = EndToEnd.factory(Map.of("hibernate.jdbc.use_get_generated_keys", "false"));
   }
 

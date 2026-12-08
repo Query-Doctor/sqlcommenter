@@ -88,9 +88,6 @@ queries, so its entries do not multiply.
 
 ## Limits
 
-- `useGeneratedKeys` on Postgres: MyBatis asks the driver for the generated keys, and the
-  Postgres JDBC driver appends `RETURNING` after the comment. The comment then no longer ends the
-  statement, and Query Doctor does not read it.
 - `statementType="CALLABLE"` with JDBC escape syntax (`{call fn(#{id})}`) on Postgres: the JDBC
   driver rewrites the call into a `select` and drops what follows the closing brace, so the
   statement runs without the comment.
