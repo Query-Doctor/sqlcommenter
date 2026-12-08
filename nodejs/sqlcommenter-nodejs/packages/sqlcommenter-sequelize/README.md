@@ -1,7 +1,7 @@
 # sqlcommenter-sequelize
 
 Appends a comment to every SQL statement Sequelize sends, naming the line of app code that sent
-it. Tested with Sequelize 6 on Postgres 17.
+it. Tested with Sequelize 6 on Postgres 17, and with Express 4 and 5.
 
 ```sql
 SELECT "id", "total" FROM "orders" AS "Order" WHERE "Order"."total" > 0 /*file='%2Fsrv%2Fapp%2Flib%2Forders.js%3A8%3A31',func_name='listOrders',method='GET',route='%2Forders%2F%3Aid'*/;
