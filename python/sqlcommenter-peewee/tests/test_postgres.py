@@ -20,7 +20,7 @@ import pytest
 from playhouse.pool import PooledPostgresqlDatabase
 from playhouse.postgres_ext import PostgresqlExtDatabase, ServerSide
 
-from sqlcommenter_peewee import instrument
+from query_doctor_sqlcommenter_peewee import instrument
 
 PG = os.environ.get("SQLCOMMENTER_PG")
 pytestmark = pytest.mark.skipif(not PG, reason="SQLCOMMENTER_PG is not set")

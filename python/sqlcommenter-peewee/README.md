@@ -6,7 +6,7 @@ code that issued it.
 
 ```python
 from peewee import PostgresqlDatabase
-from sqlcommenter_peewee import instrument
+from query_doctor_sqlcommenter_peewee import instrument
 
 db = instrument(PostgresqlDatabase("app", user="app", host="db"))
 ```

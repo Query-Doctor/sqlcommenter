@@ -11,7 +11,7 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from sqlcommenter_sqlalchemy import instrument
+from query_doctor_sqlcommenter_sqlalchemy import instrument
 
 from .test_postgres import (  # noqa: F401
     PG,

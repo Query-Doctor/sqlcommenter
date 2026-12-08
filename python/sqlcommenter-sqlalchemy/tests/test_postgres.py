@@ -15,7 +15,7 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from sqlcommenter_sqlalchemy import instrument
+from query_doctor_sqlcommenter_sqlalchemy import instrument
 
 PG = os.environ.get("SQLCOMMENTER_PG")
 pytestmark = pytest.mark.skipif(not PG, reason="SQLCOMMENTER_PG is not set")

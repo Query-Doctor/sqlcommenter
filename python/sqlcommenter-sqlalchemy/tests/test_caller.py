@@ -5,7 +5,7 @@ import sysconfig
 
 import pytest
 
-from sqlcommenter_sqlalchemy._caller import caller_from_frames, find_caller, is_app_file
+from query_doctor_sqlcommenter_sqlalchemy._caller import caller_from_frames, find_caller, is_app_file
 
 HERE = os.path.abspath(__file__)
 

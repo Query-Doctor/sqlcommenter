@@ -5,7 +5,7 @@ SQLAlchemy engine sends, naming the file, line and function in your code that is
 
 ```python
 from sqlalchemy import create_engine
-from sqlcommenter_sqlalchemy import instrument
+from query_doctor_sqlcommenter_sqlalchemy import instrument
 
 engine = instrument(create_engine("postgresql+psycopg://..."))
 ```

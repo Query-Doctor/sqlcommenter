@@ -1,6 +1,6 @@
 """Tags each statement a Peewee Postgres database sends through execute_sql with its caller.
 
-    from sqlcommenter_peewee import instrument
+    from query_doctor_sqlcommenter_peewee import instrument
     db = instrument(PostgresqlDatabase("app"))   # or a pooled, ext or proxy database
 
 Each statement gets a SQLCommenter comment such as
