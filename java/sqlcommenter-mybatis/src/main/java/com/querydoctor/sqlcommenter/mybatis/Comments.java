@@ -33,12 +33,14 @@ final class Comments {
     return encodeUriComponent(text).replace("'", "\\'");
   }
 
+  /** A tag with an empty value is left out, and no tags at all give no comment. */
   static String serialize(List<Map.Entry<String, String>> tags) {
-    if (tags.isEmpty()) return "";
     List<String> pairs = new ArrayList<>(tags.size());
     for (Map.Entry<String, String> tag : tags) {
+      if (tag.getValue().isEmpty()) continue;
       pairs.add(encode(tag.getKey()) + "='" + encode(tag.getValue()) + "'");
     }
+    if (pairs.isEmpty()) return "";
     pairs.sort(null);
     return "/*" + String.join(",", pairs) + "*/";
   }

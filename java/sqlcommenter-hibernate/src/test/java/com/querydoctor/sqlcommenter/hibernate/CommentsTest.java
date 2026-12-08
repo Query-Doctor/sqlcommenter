@@ -39,6 +39,15 @@ class CommentsTest {
     assertEquals("", Comments.serialize(List.of()));
   }
 
+  // SPEC.md section 2: a key with no value is left out, never sent as ''.
+  @Test
+  void leavesOutAnEmptyValue() {
+    assertEquals(
+        "/*method='GET'*/",
+        Comments.serialize(List.of(Map.entry("route", ""), Map.entry("method", "GET"))));
+    assertEquals("", Comments.serialize(List.of(Map.entry("route", ""))));
+  }
+
   @Test
   void keepsATrailingSemicolonLast() {
     assertEquals("select 1/*k='v'*/;", Comments.append("select 1 ;  ", "/*k='v'*/"));
