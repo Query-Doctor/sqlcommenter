@@ -32,6 +32,9 @@ class AddSqlCommentTests(TestCase):
     def test_url_quoting(self):
         self.assertEqual("Select 1/*foo='bar%2Cbaz'*/", add_sql_comment("Select 1", foo='bar,baz'))
 
+    def test_empty_values_add_no_comment(self):
+        self.assertEqual('Select 1', add_sql_comment('Select 1', route='', method=None))
+
     def test_sql_with_semicolon(self):
         self.assertEqual("Select 1/*foo='bar%2Cbaz'*/;", add_sql_comment("Select 1;", foo='bar,baz'))
 

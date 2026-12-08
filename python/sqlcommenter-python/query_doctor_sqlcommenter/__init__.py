@@ -21,13 +21,11 @@ def generate_sql_comment(**meta):
     """
     Return a SQL comment with comma delimited key=value pairs created from
     **meta kwargs, sorted by key. Keys and values are encoded like JavaScript's
-    encodeURIComponent, then `'` is escaped as `\\'`. A None value is left out.
+    encodeURIComponent, then `'` is escaped as `\\'`. A None or empty value is
+    left out: `route=''` would read as a route.
     """
-    return serialize_tags(
-        (key, value.decode() if isinstance(value, bytes) else value)
-        for key, value in meta.items()
-        if value is not None
-    )
+    values = ((key, value.decode() if isinstance(value, bytes) else value) for key, value in meta.items())
+    return serialize_tags((key, value) for key, value in values if value is not None and value != '')
 
 
 def add_sql_comment(sql, **meta):
