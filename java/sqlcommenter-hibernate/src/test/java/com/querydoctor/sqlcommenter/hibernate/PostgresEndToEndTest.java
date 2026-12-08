@@ -204,10 +204,9 @@ class PostgresEndToEndTest {
   }
 
   /**
-   * A limit, pinned: on default settings Hibernate asks pgjdbc for an identity insert's generated
-   * key, and the driver appends RETURNING after the comment, so the comment no longer ends the
-   * statement and Query Doctor does not read it. {@code hibernate.jdbc.use_get_generated_keys=false}
-   * avoids it, as TransactionEndToEndTest shows.
+   * On default settings Hibernate asks pgjdbc for an identity insert's generated key, and the
+   * driver appends RETURNING after the comment. Query Doctor reads a comment followed only by
+   * RETURNING; a reader that takes only a comment ending the statement does not.
    */
   @Test
   void anIdentityInsertGetsTheDriversReturningAfterTheComment() throws SQLException {

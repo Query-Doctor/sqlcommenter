@@ -259,8 +259,8 @@ class PostgresEndToEndTest {
 
   /**
    * With {@code useGeneratedKeys}, MyBatis asks the driver for the keys and pgjdbc appends a
-   * RETURNING clause after the comment, so the comment no longer ends the statement and Query
-   * Doctor does not read it. This pins that limit.
+   * RETURNING clause after the comment. Query Doctor reads a comment followed only by RETURNING;
+   * a reader that takes only a comment ending the statement does not.
    */
   @Test
   void anInsertReturningGeneratedKeysGetsTheTagBeforeTheDriversReturning() throws SQLException {
