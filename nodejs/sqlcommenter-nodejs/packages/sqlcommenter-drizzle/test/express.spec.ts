@@ -1,4 +1,4 @@
-import { describe, test } from "node:test";
+import { after, describe, test } from "node:test";
 import assert from "node:assert";
 import type { AddressInfo } from "node:net";
 import express4 from "express4";
@@ -21,16 +21,23 @@ function tag(sql: string, key: string): string | undefined {
   return match ? decodeURIComponent(match[1]) : undefined;
 }
 
+// One pglite for the whole file, closed at the end. A pglite per test, never closed, left a
+// WebAssembly instance per test for the GC to free, and Node 24.22 crashed doing it
+// (V8 "Check failed: jit_page_->allocations_.erase(addr) == 1").
+const logged: string[] = [];
+const db = patchDrizzle(
+  drizzle({ schema: { items }, logger: { logQuery: (query) => logged.push(query) } }),
+);
+const ready = db.$client.exec("CREATE TABLE items(id serial primary key, name text);");
+after(() => db.$client.close());
+
+// Tests in a file run one at a time, so each one starts from an empty log.
 async function setup() {
-  const logged: string[] = [];
-  const db = patchDrizzle(
-    drizzle({ schema: { items }, logger: { logQuery: (query) => logged.push(query) } }),
-  );
-  await db.$client.exec("CREATE TABLE items(id serial primary key, name text);");
+  await ready;
   logged.length = 0;
   const query = (label: string) =>
     db.select().from(items).where(sqlLabel(label)).then(() => undefined);
-  return { db, logged, query };
+  return { logged, query };
 }
 
 // Each query carries a distinct literal, so the test can find the SQL a given step sent.
