@@ -8,7 +8,8 @@ from concurrent.futures import ThreadPoolExecutor
 import fastapi
 import httpx
 import pytest
-from fastapi import FastAPI
+from fastapi import APIRouter, FastAPI, Request
+from fastapi.responses import JSONResponse
 from query_doctor_sqlcommenter.fastapi import SQLCommenterMiddleware
 from starlette.testclient import TestClient
 
@@ -181,6 +182,127 @@ def test_concurrent_async_requests_keep_their_own_route():
             tags, HERE, pg.line_of(show_list_async, "await conn.execute"), at="await conn.execute",
             func_name="show_list_async",
         )
+
+
+# A second app whose middleware queries on every request before routing, as a
+# session lookup does, and whose routes come from included routers and a mounted app.
+class SessionLookup:
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http":
+            select_as(dict(scope["headers"])[b"x-driver"].decode(), "session")
+        await self.app(scope, receive, send)
+
+
+def select_as(driver, suffix):
+    conn = commenter_connection(driver)
+    try:
+        cur = conn.cursor()
+        cur.execute(f"SELECT 1 AS {MARKER}_{suffix}")
+        return cur.fetchone()[0]
+    finally:
+        conn.close()
+
+
+things = APIRouter(prefix="/things")
+
+
+@things.get("/{thing_id}")
+def show_thing(thing_id: int, request: Request):
+    return {"id": select_as(request.headers["x-driver"], "handler")}
+
+
+v1 = APIRouter(prefix="/v1")
+v1.include_router(things)
+
+orders = APIRouter(prefix="/orders")
+
+
+@orders.get("/{order_id}")
+def show_shop_order(order_id: int, request: Request):
+    return {"id": select_as(request.headers["x-driver"], "handler")}
+
+
+shop = FastAPI()
+shop.include_router(orders)
+# A mounted app may add the middleware itself; the app that mounts it still decides the route.
+shop.add_middleware(SQLCommenterMiddleware)
+
+site = FastAPI(title="Site")
+site.include_router(v1, prefix="/api")
+site.mount("/shops/{shop_id}", shop)
+site.add_middleware(SessionLookup)
+site.add_middleware(SQLCommenterMiddleware)
+
+
+@site.exception_handler(404)
+async def not_found(request, exc):
+    select_as(request.headers["x-driver"], "handler")
+    return JSONResponse({}, status_code=404)
+
+
+def sent_as(suffix):
+    [text] = [text for text in cursors.sent if f"{MARKER}_{suffix}" in text]
+    return text
+
+
+@by_driver
+def test_a_route_from_nested_included_routers_carries_every_prefix(driver):
+    with TestClient(site) as client:
+        assert client.get("/api/v1/things/3", headers={"x-driver": driver}).json() == {"id": 1}
+    tags = pg.read_tags(sent_as("handler"))
+    assert (tags["route"], tags["controller"], tags["method"]) == ("/api/v1/things/{thing_id}", "show_thing", "GET")
+
+
+@by_driver
+def test_a_route_in_a_mounted_app_carries_the_mount_pattern_in_front(driver):
+    with TestClient(site) as client:
+        assert client.get("/shops/5/orders/9", headers={"x-driver": driver}).json() == {"id": 1}
+    tags = pg.read_tags(sent_as("handler"))
+    assert (tags["route"], tags["controller"], tags["method"]) == (
+        "/shops/{shop_id}/orders/{order_id}", "show_shop_order", "GET",
+    )
+
+
+@by_driver
+def test_a_mounted_app_with_the_middleware_alone_sends_its_route_without_the_mount_pattern(driver):
+    # Starlette gives a mounted app the path its Mount matched (/shops/5), not the Mount's pattern.
+    standalone = FastAPI()
+    standalone.include_router(orders)
+    standalone.add_middleware(SQLCommenterMiddleware)
+    parent = FastAPI()
+    parent.mount("/shops/{shop_id}", standalone)
+    with TestClient(parent) as client:
+        assert client.get("/shops/5/orders/9", headers={"x-driver": driver}).json() == {"id": 1}
+    tags = pg.read_tags(sent_as("handler"))
+    assert (tags["route"], tags["controller"]) == ("/orders/{order_id}", "show_shop_order")
+
+
+@by_driver
+@pytest.mark.parametrize("url", ["/reset-password/abc123?token=s3cret", "/shops/abc123/reset?token=s3cret"])
+def test_an_unmatched_request_sends_no_route_and_nothing_of_its_url(driver, url):
+    with TestClient(site) as client:
+        assert client.get(url, headers={"x-driver": driver}).status_code == 404
+    texts = [text for text in cursors.sent if MARKER in text]
+    # The session lookup, and the 404 handler when the app that answered is the one with it.
+    assert texts
+    for text in texts:
+        assert "abc123" not in text and "s3cret" not in text and "reset" not in text, text
+        tags = pg.read_tags(text)
+        assert tags["method"] == "GET"
+        assert not {"route", "controller"} & set(tags), tags
+
+
+@by_driver
+def test_a_middleware_query_before_routing_carries_the_route_the_request_reaches(driver):
+    # The middleware matches the route itself when the request arrives, so a
+    # query sent before Starlette routes the request already has it.
+    with TestClient(site) as client:
+        assert client.get("/api/v1/things/3", headers={"x-driver": driver}).status_code == 200
+    tags = pg.read_tags(sent_as("session"))
+    assert (tags["route"], tags["controller"], tags["method"]) == ("/api/v1/things/{thing_id}", "show_thing", "GET")
 
 
 # A query with no app frame (scenario 10) is pinned in tests/psycopg*/: FastAPI sends no SQL of its own.
