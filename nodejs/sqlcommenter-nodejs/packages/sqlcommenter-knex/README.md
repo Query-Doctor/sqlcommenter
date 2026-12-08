@@ -13,7 +13,7 @@ select "id", "total" from "orders" where "total" > $1 /*file='%2Fsrv%2Fapp%2Flib
 | `func_name` | yes, when the function has a name | The function, as V8 prints it: `listOrders`, `OrderService.list` |
 | `route` | yes, in a request handled by the middleware, once a route has matched | The Express route pattern, with the path its router is mounted at, such as `/api/orders/:id` |
 | `method` | yes, in a request handled by the middleware | The request's HTTP method, such as `GET` |
-| `db_driver` | no | `knex:<version>` |
+| `db_driver` | no | `knex:<version>`, or `knex` when the package cannot find knex's version |
 | `traceparent`, `tracestate` | no | The active OpenTelemetry trace context |
 
 ### Installation
