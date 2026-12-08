@@ -34,7 +34,8 @@ const plugin: FastifyPluginCallback<SqlcommenterFastifyOptions> = (
   fastify.addHook("onRequest", (request, _reply, next) => {
     // `routeOptions.url` is the matched route pattern (e.g. "/items/:id"), resolved by the time
     // `onRequest` runs. A request no route matches has none, and gets no `route`: its path is
-    // not a pattern, and sending it would make a route per URL.
+    // not a pattern, sending it would make a route per URL, and `request.url` carries the query
+    // string, tokens included.
     const route = request.routeOptions?.url;
     const context: RequestContext = {
       ...(route === undefined ? {} : { route }),
