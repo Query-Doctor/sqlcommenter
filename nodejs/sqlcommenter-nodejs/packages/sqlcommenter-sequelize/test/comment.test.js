@@ -192,4 +192,16 @@ describe("With OpenTelemetry tracing", () => {
             fakeSequelize.dialect.Query.prototype.run('SELECT * FROM foo'));
         expect(got).equals("SELECT * FROM foo /*traceparent='00-5bd66ef5095369c7b0d1f8f4bd33716a-c532cb4098ac3dd2-01',tracestate='congo%3Dt61rcWkgMzE%2Crojo%3D00f067aa0ba902b7'*/");
     });
+
+    it('An empty trace state sends no `tracestate`', async () => {
+        const spanContext = {
+            traceId: '5bd66ef5095369c7b0d1f8f4bd33716a',
+            spanId: 'c532cb4098ac3dd2',
+            traceFlags: 1,
+            traceState: createTraceState(''),
+        };
+        const got = await context.with(trace.setSpanContext(context.active(), spanContext), () =>
+            fakeSequelize.dialect.Query.prototype.run('SELECT * FROM foo'));
+        expect(got).equals("SELECT * FROM foo /*traceparent='00-5bd66ef5095369c7b0d1f8f4bd33716a-c532cb4098ac3dd2-01'*/");
+    });
 });
