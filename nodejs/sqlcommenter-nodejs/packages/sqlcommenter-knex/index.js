@@ -109,7 +109,7 @@ exports.wrapMainKnex = (Knex, include={}, options={}) => {
 
         const knexVersion = getKnexVersion(Knex);
         const comments = {
-            db_driver: `knex:${knexVersion}`
+            db_driver: knexVersion ? `knex:${knexVersion}` : 'knex'
         };
 
         if (Knex.__middleware__) {
