@@ -11,8 +11,8 @@ SELECT "id", "total" FROM "orders" AS "Order" WHERE "Order"."total" > 0 /*file='
 | --- | --- | --- |
 | `file` | yes | `path:line:column` of the first stack frame outside `node_modules`, Node itself and this package |
 | `func_name` | yes, when the function has a name | The function, as V8 prints it: `listOrders`, `OrderService.list` |
-| `route` | yes, in a request handled by the middleware | The Express route pattern, such as `/orders/:id` |
-| `method` | yes, with `route` | The request's HTTP method, such as `GET` |
+| `route` | yes, in a request handled by the middleware, once a route has matched | The Express route pattern, such as `/orders/:id` |
+| `method` | yes, in a request handled by the middleware | The request's HTTP method, such as `GET` |
 | `db_driver` | no | `sequelize:<version>` |
 | `client_timezone` | no | The `timezone` option Sequelize was created with |
 | `traceparent`, `tracestate` | no | The active OpenTelemetry trace context |
@@ -40,6 +40,10 @@ const { wrapSequelizeAsMiddleware } = require('@query-doctor/sqlcommenter-sequel
 
 app.use(wrapSequelizeAsMiddleware(sequelize));
 ```
+
+Register it before your routes and before any middleware that queries. Each query reads the
+route when it is sent: a query from middleware that runs before the router, such as a session
+lookup, and every query of a request no route matches carry `method` and no `route`.
 
 Both take an `include` map as their second argument. When it is given, only the keys it sets to
 `true` are sent, except `file` and `func_name`, which are sent unless it sets them to `false`:

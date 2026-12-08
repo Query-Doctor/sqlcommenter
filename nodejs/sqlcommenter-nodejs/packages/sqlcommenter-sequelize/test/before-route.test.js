@@ -22,12 +22,12 @@ describe("A query in a request before a route matches", () => {
         }
     });
 
-    it("is sent with no route or method", async () => {
+    it("is sent with the method and no route", async () => {
         const server = app.listen(0);
         try {
             const response = await fetch(`http://127.0.0.1:${server.address().port}/anything`);
             expect(response.status).to.equal(200);
-            expect((await response.json()).sql).to.equal(`SELECT 1 /*db_driver='sequelize%3A${require("sequelize").version}'*/`);
+            expect((await response.json()).sql).to.equal(`SELECT 1 /*db_driver='sequelize%3A${require("sequelize").version}',method='GET'*/`);
         } finally {
             server.close();
         }
