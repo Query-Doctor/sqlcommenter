@@ -1,7 +1,7 @@
 # sqlcommenter-knex
 
 Appends a comment to every SQL statement Knex.js sends, naming the line of app code that sent
-it. Tested with knex 3 on Postgres 17.
+it. Tested with knex 3 on Postgres 17, and with Express 4 and 5.
 
 ```sql
 select "id", "total" from "orders" where "total" > $1 /*file='%2Fsrv%2Fapp%2Flib%2Forders.js%3A6%3A24',func_name='listOrders',method='GET',route='%2Forders%2F%3Aid'*/
