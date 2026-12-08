@@ -54,3 +54,22 @@ test("fastify plugin merges extra context fields", async () => {
     host: "x",
   });
 });
+
+// A hook queries on every request, including one no route matches. Its URL is not a route
+// pattern, makes a route per URL, and carries the query string, so none of it may be sent.
+test("fastify plugin sends no route, and nothing of the URL, for a request no route matches", async () => {
+  const seen: Record<string, unknown>[] = [];
+  const app = Fastify();
+  await app.register(sqlcommenterFastify);
+  app.addHook("onRequest", async () => {
+    const store = als.getStore();
+    if (store) seen.push({ ...store });
+  });
+  app.get("/items/:id", async () => ({ ok: true }));
+
+  const res = await app.inject({ method: "GET", url: "/reset-password/abc123?token=s3cret" });
+  await app.close();
+
+  assert.strictEqual(res.statusCode, 404);
+  assert.deepStrictEqual(seen, [{ method: "GET" }]);
+});

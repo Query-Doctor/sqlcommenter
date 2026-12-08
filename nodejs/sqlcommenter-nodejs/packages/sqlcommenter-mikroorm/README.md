@@ -141,7 +141,9 @@ const sqlcommenter = fp((app, _opts, done) => {
     withRequestContext(
       {
         // `routerPath` was removed in Fastify v5; `routeOptions.url` is the matched route pattern.
-        route: request.routeOptions?.url ?? request.url,
+        // It is undefined for a request no route matches, and the comment then has no `route`.
+        // Don't fall back to `request.url`: it carries the query string, and makes a route per URL.
+        route: request.routeOptions?.url,
         method: request.method,
       },
       next

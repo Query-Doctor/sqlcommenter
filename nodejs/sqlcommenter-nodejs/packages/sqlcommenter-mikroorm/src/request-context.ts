@@ -10,7 +10,8 @@ export const WellKnownFields = {
  * arbitrary key-value pairs.
  */
 export type RequestContext = {
-  [WellKnownFields.route]: string;
+  // Absent when the request matched no route: a path is not a route pattern.
+  [WellKnownFields.route]?: string;
   [WellKnownFields.method]?: string;
   [WellKnownFields.controller]?: string;
   // the user can choose to add any other information to the context
