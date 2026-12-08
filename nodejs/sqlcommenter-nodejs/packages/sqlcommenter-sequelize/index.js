@@ -86,6 +86,8 @@ exports.wrapSequelize = (sequelize, include={}, options={}) => {
         return;
 
     const run = sequelize.dialect.Query.prototype.run;
+    const version = sequelizeVersion(sequelize);
+    const driver = version ? `sequelize:${version}` : 'sequelize';
 
     // Please don't change this prototype from an explicit function
     // to use arrow functions lest we'll get bugs with not resolving "this".
@@ -98,7 +100,7 @@ exports.wrapSequelize = (sequelize, include={}, options={}) => {
 
         const comments = {
             client_timezone: this.sequelize.options.timezone,
-            db_driver: `sequelize:${sequelizeVersion}`
+            db_driver: driver
         };
         
         if (sequelize.__middleware__) {
@@ -148,17 +150,22 @@ exports.wrapSequelize = (sequelize, include={}, options={}) => {
     sequelize.___alreadySQLCommenterWrapped___ = true;
 }
 
-const resolveSequelizeVersion = () => {
-    const sv = require('sequelize').version;
-    if (sv)
-        return sv;
-
-    return require('sequelize/package').version;
+/**
+ * The version of the Sequelize that made `sequelize`, read from its class. This package does not
+ * depend on sequelize, so requiring it fails where the package is installed apart from the app's
+ * sequelize, as a `file:` or linked dependency is; it is required only when the instance gives no
+ * version, and its failure leaves the version out.
+ */
+const sequelizeVersion = (sequelize) => {
+    const own = sequelize.constructor && sequelize.constructor.version;
+    if (own)
+        return own;
+    try {
+        return require('sequelize').version;
+    } catch (err) {
+        return undefined;
+    }
 };
-
-// Since resolveSequelizeVersion performs expensive lookups by imports,
-// we should ensure that this is resolved only once at start time.
-const sequelizeVersion = resolveSequelizeVersion();
 
 /**
  * All available variables for the commenter are on the `util.fields` object
