@@ -1,4 +1,4 @@
-from sqlcommenter_sqlalchemy._serialize import (
+from query_doctor_sqlcommenter_sqlalchemy._serialize import (
     already_has_trailing_comment,
     append_comment,
     serialize_tags,

@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncAttrs, AsyncSession, create_async_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship
 
-from sqlcommenter_sqlalchemy import instrument
+from query_doctor_sqlcommenter_sqlalchemy import instrument
 
 from .test_postgres import PG, fresh_pg_stat_statements, qualname, site, stored_tags  # noqa: F401
 

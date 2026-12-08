@@ -12,8 +12,8 @@ import pytest
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from sqlcommenter_sqlalchemy import instrument
-from sqlcommenter_sqlalchemy._request import request_tags
+from query_doctor_sqlcommenter_sqlalchemy import instrument
+from query_doctor_sqlcommenter_sqlalchemy._request import request_tags
 
 from .test_postgres import PG, call_site, qualname, read_tags, recorded, site
 from .test_statements import prepared_statements

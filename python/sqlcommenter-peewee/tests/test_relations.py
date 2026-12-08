@@ -9,7 +9,7 @@ import uuid
 import peewee
 import pytest
 
-from sqlcommenter_peewee import instrument
+from query_doctor_sqlcommenter_peewee import instrument
 
 from .test_postgres import (  # noqa: F401
     DRIVERS,

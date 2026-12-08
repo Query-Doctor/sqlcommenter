@@ -1,6 +1,6 @@
 """Tags every statement an SQLAlchemy engine sends with the code that issued it.
 
-    from sqlcommenter_sqlalchemy import instrument
+    from query_doctor_sqlcommenter_sqlalchemy import instrument
     engine = instrument(create_engine(url))   # or create_async_engine(url)
 
 Each statement gets a SQLCommenter comment such as

@@ -11,8 +11,8 @@ import uuid
 import peewee
 import pytest
 
-from sqlcommenter_peewee import instrument
-from sqlcommenter_peewee._request import request_tags
+from query_doctor_sqlcommenter_peewee import instrument
+from query_doctor_sqlcommenter_peewee._request import request_tags
 
 from .test_postgres import (
     PEEWEE_4,

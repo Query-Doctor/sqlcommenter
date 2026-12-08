@@ -7,7 +7,7 @@ import peewee
 import playhouse
 import pytest
 
-from sqlcommenter_peewee._caller import caller_from_frames, find_caller, is_app_file
+from query_doctor_sqlcommenter_peewee._caller import caller_from_frames, find_caller, is_app_file
 
 HERE = os.path.abspath(__file__)
 
@@ -61,7 +61,7 @@ def test_library_stdlib_and_entry_script_frames_are_skipped(through):
 def test_only_peewee_py_itself_is_skipped_not_its_directory(tmp_path):
     # A vendored or source-checkout peewee.py sits next to the app's own modules.
     assert not is_app_file(peewee.__file__)
-    from sqlcommenter_peewee import _caller
+    from query_doctor_sqlcommenter_peewee import _caller
 
     vendored = tmp_path / "peewee.py"
     original = _caller._PEEWEE_FILE
