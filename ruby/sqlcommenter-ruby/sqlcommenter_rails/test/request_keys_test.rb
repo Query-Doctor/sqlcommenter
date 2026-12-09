@@ -164,6 +164,15 @@ class RequestKeysTest < ActionDispatch::IntegrationTest
     sent.each { |statement| refute_match(/abc123|s3cret|reset-password/, statement.sql) }
   end
 
+  # Rails 8.1 keeps the first pattern read in the request, and the error page is a second match.
+  def test_the_error_page_after_an_action_raised_sends_the_error_page_s_route
+    sent = with_error_pages { DriverSpy.record { get "/posts/999" } }
+    assert_equal 404, response.status
+    assert_equal "/posts/:id(.:format)", read_tags(sent_once(sent, POST_BY_ID))["route"]
+    assert_equal({ "action" => "show", "controller" => "errors", "method" => "GET", "route" => "/404(.:format)" },
+                 request_keys(read_tags(sent_once(sent, "error_page"))))
+  end
+
   # The error page an app renders, through config.exceptions_app, instead of the exception the
   # other tests raise.
   def with_error_pages

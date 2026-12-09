@@ -84,6 +84,9 @@ The gem's railtie puts a middleware first in the app's stack to read the method.
 outside any request carries none of the four: a job, a console, a rake task, a test with no
 request.
 
+An error page that `config.exceptions_app` renders through the routes carries its own route, such
+as `/404(.:format)`, also after an action raised.
+
 In a mounted engine the route is the engine's own pattern, without the path it is mounted at.
 
 Prepared statements stay on. Every request that matches one route sends the same four values, so
