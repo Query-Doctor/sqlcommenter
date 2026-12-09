@@ -56,6 +56,12 @@ last first, so a middleware added after it, such as a session lookup, runs befor
 keys are set, and its statements carry none. A Flask `before_request` hook gets the route:
 Flask matches the URL before the hooks run.
 
+The route is the full pattern: it holds the prefixes of nested Flask blueprints and of FastAPI's
+`include_router` (`/api/items/{item_id}`), and the path of a mounted app, under Werkzeug's
+`DispatcherMiddleware` or FastAPI's `app.mount` (`/v1/orders/{order_id}`). With FastAPI, add the
+middleware to the app you serve: a mounted app that has it alone sends its routes without the
+mount's path.
+
 ## Drivers
 
 Tested against Postgres with psycopg2, psycopg 3 and asyncpg. The hook is SQLAlchemy's
