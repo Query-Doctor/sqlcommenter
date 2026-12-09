@@ -10,6 +10,7 @@ package route
 import (
 	"context"
 	"net/http"
+	"path"
 	"strings"
 )
 
@@ -64,12 +65,12 @@ func Middleware(mux *http.ServeMux) func(http.Handler) http.Handler {
 
 // muxPattern returns the pattern mux matches for r. For a request it
 // redirects to add a trailing slash, Go 1.24's ServeMux.Handler returns the
-// path redirected to instead of the pattern (Go 1.25 returns the pattern),
-// which would make a route per request path; the pattern is then looked up
-// for that path.
+// path redirected to, the cleaned request path and a slash, instead of the
+// pattern (Go 1.25 returns the pattern). That path would make a route per
+// request and carry its parameters, so the pattern is looked up for it.
 func muxPattern(mux *http.ServeMux, r *http.Request) string {
 	_, pattern := mux.Handler(r)
-	if pattern == "" || pattern != r.URL.Path+"/" {
+	if pattern == "" || pattern != cleanPath(r.URL.Path)+"/" {
 		return pattern
 	}
 	u := *r.URL
@@ -78,6 +79,21 @@ func muxPattern(mux *http.ServeMux, r *http.Request) string {
 	redirected.URL = &u
 	_, pattern = mux.Handler(&redirected)
 	return pattern
+}
+
+// cleanPath is net/http's: path.Clean, rooted, keeping a trailing slash.
+func cleanPath(p string) string {
+	if p == "" {
+		return "/"
+	}
+	if p[0] != '/' {
+		p = "/" + p
+	}
+	np := path.Clean(p)
+	if p[len(p)-1] == '/' && np != "/" {
+		np += "/"
+	}
+	return np
 }
 
 // patternPath drops the method and host from a ServeMux pattern,
