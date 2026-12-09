@@ -44,10 +44,13 @@ select c1_0.id,c1_0.name from sqlc_spring_customer c1_0 where c1_0.id=$1/*action
 `db_driver`, `file` and `func_name` come from the ORM package, and a request tag cannot replace
 them.
 
-A request served by something other than a controller method, such as a static resource or a
-functional endpoint, records nothing. A statement gets no request tags when it runs before the
-interceptor, in a servlet filter for example, or on another thread, such as an `@Async` method: the
-ORM packages read the tags from the request bound to the current thread.
+A statement sent before the interceptor runs, in a servlet filter for example, carries the
+request's `method` and no route, as does a statement in a request no controller method serves,
+such as a static resource, a functional endpoint or a URL nothing matches. Nothing of the URL is
+sent. This needs the request bound to the thread: Spring Boot's `RequestContextFilter` binds it
+ahead of the app's own filters, and without Spring Boot you register that filter first. A statement
+on another thread, such as an `@Async` method, gets no request tags: the ORM packages read the
+request bound to the current thread.
 
 ## How the tags reach the ORM packages
 

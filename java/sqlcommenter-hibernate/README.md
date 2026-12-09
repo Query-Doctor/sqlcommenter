@@ -52,6 +52,8 @@ one reads the other.
   `tracestate` when the request had a sampled OpenTelemetry span. They are read from a request
   attribute, so this package does not depend on sqlcommenter-spring, and spring-web is only read
   when the app has it.
+- Before that interceptor runs, as in a servlet filter that looks up a session, and in a request
+  no controller method serves: `method` alone. Nothing of the URL is sent.
 
 A lazy load is tagged with the line that touched the association, so an N+1 names the loop that
 causes it. A statement that already ends in a comment is sent unchanged.

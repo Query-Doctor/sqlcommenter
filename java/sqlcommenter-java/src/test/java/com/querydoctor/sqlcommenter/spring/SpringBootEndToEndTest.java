@@ -68,6 +68,10 @@ class SpringBootEndToEndTest {
 
   static final String MYBATIS = "select name from sqlc_spring_customer";
 
+  /** The statements SessionLookupFilter sends on every request, before a controller is picked. */
+  static final List<String> SESSION_LOOKUPS =
+      List.of("select count(*) as jpa_sessions", "select count(*) as mybatis_sessions");
+
   static final SentSql sent = new SentSql();
   static ConfigurableApplicationContext app;
   static String baseUrl;
@@ -128,13 +132,14 @@ class SpringBootEndToEndTest {
   }
 
   static String get(String path) throws IOException, InterruptedException {
-    HttpResponse<String> response =
-        HttpClient.newHttpClient()
-            .send(
-                HttpRequest.newBuilder(URI.create(baseUrl + path)).build(),
-                HttpResponse.BodyHandlers.ofString());
+    HttpResponse<String> response = send(path);
     assertEquals(200, response.statusCode(), response.body());
     return response.body();
+  }
+
+  static HttpResponse<String> send(String path) throws IOException, InterruptedException {
+    return HttpClient.newHttpClient()
+        .send(HttpRequest.newBuilder(URI.create(baseUrl + path)).build(), HttpResponse.BodyHandlers.ofString());
   }
 
   /** The one statement pg_stat_statements stored that reads {@code table}. */
@@ -230,6 +235,48 @@ class SpringBootEndToEndTest {
     assertEquals(lineOf("customers.findById(id)"), tags.get("file"));
     assertEquals("ShopController.customer", tags.get("func_name"));
     assertEquals("hibernate", tags.get("db_driver"));
+  }
+
+  /**
+   * A servlet filter runs before Spring MVC picks a controller, so its statements carry the
+   * request's method and no route, while the controller's carry the route.
+   */
+  @Test
+  void aSessionLookupInAFilterCarriesTheMethodAndNoRoute() throws Exception {
+    assertEquals("a", get("/customers/1"));
+
+    for (String prefix : SESSION_LOOKUPS) {
+      List<Map<String, String>> tags = sentTags(prefix);
+      assertEquals(1, tags.size(), prefix);
+      assertEquals(Set.of("db_driver", "file", "func_name", "method"), tags.get(0).keySet(), prefix);
+      assertEquals("GET", tags.get(0).get("method"), prefix);
+      assertEquals("SessionLookupFilter.doFilterInternal", tags.get(0).get("func_name"), prefix);
+    }
+    assertEquals(List.of("/customers/{id}"), each(sentTags(HIBERNATE), "route"));
+  }
+
+  /**
+   * A request no controller method matches sends no route, and nothing of its path or query
+   * string: Spring Boot answers it with a 404 from its static resource handler, then its error
+   * controller.
+   */
+  @Test
+  void anUnmatchedRequestSendsNoRouteAndNothingOfItsUrl() throws Exception {
+    assertEquals(404, send("/reset-password/abc123?token=s3cret").statusCode());
+
+    List<String> all = sent.startingWith("");
+    assertTrue(all.size() >= 2, all.toString());
+    for (String sql : all) {
+      for (String part : List.of("reset-password", "abc123", "s3cret", "token")) {
+        assertTrue(!sql.contains(part), part + " reached " + sql);
+      }
+    }
+    for (String prefix : SESSION_LOOKUPS) {
+      List<Map<String, String>> tags = sentTags(prefix);
+      assertEquals(1, tags.size(), prefix);
+      assertEquals(Set.of("db_driver", "file", "func_name", "method"), tags.get(0).keySet(), prefix);
+      assertEquals("GET", tags.get(0).get("method"), prefix);
+    }
   }
 
   @Test
