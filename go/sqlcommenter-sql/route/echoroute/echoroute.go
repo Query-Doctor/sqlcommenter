@@ -17,10 +17,15 @@ import (
 //
 // Pass c.Request().Context() to the database. A request that matches no
 // route gets neither key.
+//
+// For a path whose routes all serve other methods, Echo sets c.Path() to
+// one of them and answers 405 (or 204 to OPTIONS) from its own handler. The
+// Allow header value it stores on the context then marks the request as
+// matching no route.
 func Middleware() echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
-			if p := c.Path(); p != "" {
+			if p := c.Path(); p != "" && c.Get(echo.ContextKeyHeaderAllow) == nil {
 				r := c.Request()
 				c.SetRequest(r.WithContext(route.NewContext(r.Context(), p, r.Method)))
 			}
