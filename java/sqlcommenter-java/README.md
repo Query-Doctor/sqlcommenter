@@ -35,7 +35,10 @@ select c1_0.id,c1_0.name from sqlc_spring_customer c1_0 where c1_0.id=$1/*action
 - `controller`: the controller's simple class name, with `Controller` removed.
 - `framework`: always `spring`.
 - `method`: the HTTP method, `GET`.
-- `route`: the mapping pattern that matched, `/customers/{id}`, not the URL.
+- `route`: the mapping pattern that matched, `/customers/{id}`, not the URL. A class-level
+  `@RequestMapping` is part of the pattern. The app's context path comes first, then the
+  DispatcherServlet's path when it has one: with `server.servlet.context-path=/shop` and
+  `spring.mvc.servlet.path=/mvc`, the route is `/shop/mvc/customers/{id}`.
 - `traceparent` and `tracestate`: when OpenTelemetry is on the classpath and its current span is
   sampled. They are read once, when the request reaches the controller, so `traceparent` names the
   request's span rather than one span per statement. A `traceparent` makes every request's SQL
