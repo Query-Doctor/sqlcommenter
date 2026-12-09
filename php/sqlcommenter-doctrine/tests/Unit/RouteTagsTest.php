@@ -49,11 +49,15 @@ final class RouteTagsTest extends TestCase
         $this->assertSame(['method' => 'GET', 'route' => '/purchases/{id}'], (new RouteTags($stack, $this->router))->current());
     }
 
-    public function testNoRequestARequestNoRouteMatchedOrAnUnknownRouteNameNothing(): void
+    public function testNoRequestNamesNothing(): void
     {
         $this->assertSame([], (new RouteTags(new RequestStack(), $this->router))->current());
-        $this->assertSame([], (new RouteTags(self::stack(null), $this->router))->current());
-        $this->assertSame([], (new RouteTags(self::stack('gone'), $this->router))->current());
+    }
+
+    public function testARequestNoRouteMatchedOrAnUnknownRouteNamesTheMethodAlone(): void
+    {
+        $this->assertSame(['method' => 'GET'], (new RouteTags(self::stack(null), $this->router))->current());
+        $this->assertSame(['method' => 'GET'], (new RouteTags(self::stack('gone'), $this->router))->current());
     }
 
     public function testWithoutACacheEachInstanceLoadsTheRoutesOnce(): void

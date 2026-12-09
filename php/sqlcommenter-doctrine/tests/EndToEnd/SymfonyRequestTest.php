@@ -14,8 +14,10 @@ use Symfony\Component\DependencyInjection\Loader\Configurator\ContainerConfigura
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
 use Symfony\Component\HttpKernel\Kernel;
+use Symfony\Component\HttpKernel\KernelEvents;
 use Symfony\Component\Routing\Loader\Configurator\RoutingConfigurator;
 
 /**
@@ -80,12 +82,41 @@ final class SymfonyRequestTest extends TestCase
 
     private static function handle(string $method, string $path, array $server = []): Response
     {
-        $request = Request::create($path, $method, server: $server);
-        $response = self::$kernel->handle($request, HttpKernelInterface::MAIN_REQUEST, false);
-        self::$kernel->terminate($request, $response);
+        $response = self::send($method, $path, $server);
         self::assertSame(200, $response->getStatusCode());
         self::assertSame('a', $response->getContent());
         return $response;
+    }
+
+    /** Handles the request as a front controller does, with errors turned into responses. */
+    private static function send(string $method, string $path, array $server = []): Response
+    {
+        $request = Request::create($path, $method, server: $server);
+        $response = self::$kernel->handle($request);
+        self::$kernel->terminate($request, $response);
+        return $response;
+    }
+
+    /** The statement Postgres stored for EarlyLookup, which runs before the router on every request. */
+    private static function earlySql(): string
+    {
+        $rows = self::$reader->fetchFirstColumn(
+            "SELECT query FROM pg_stat_statements WHERE query LIKE 'SELECT count(*) FROM sqlc_route_purchase%'",
+        );
+        self::assertCount(1, $rows, json_encode($rows));
+        fwrite(STDERR, "\nstored: {$rows[0]}\n");
+        return $rows[0];
+    }
+
+    /** The early statement's tags, with its call site checked and left out. */
+    private static function earlyTags(): array
+    {
+        $tags = self::readTags(self::earlySql());
+        $line = (new ReflectionMethod(EarlyLookup::class, '__invoke'))->getStartLine() + 2;
+        self::assertSame([__FILE__, $line], self::callSite($tags['file']));
+        self::assertSame('EarlyLookup.__invoke', $tags['func_name']);
+        unset($tags['file'], $tags['func_name']);
+        return $tags;
     }
 
     /** The tags Postgres stored for PurchaseLookup's one statement. */
@@ -113,6 +144,32 @@ final class SymfonyRequestTest extends TestCase
         $this->assertSame('GET', $tags['method']);
         // The patterns were kept for the next request's router.
         $this->assertTrue(self::$kernel->getContainer()->get('cache.system')->hasItem('query_doctor.sqlcommenter.route_paths'));
+    }
+
+    public function testAListenerThatRunsBeforeTheRouterNamesTheMethodAlone(): void
+    {
+        self::handle('GET', '/purchases/1');
+
+        $this->assertSame(['db_driver' => 'doctrine', 'method' => 'GET'], self::earlyTags());
+        $this->assertSame('/purchases/{id}', self::lookupTags()['route']);
+    }
+
+    public function testARequestNoRouteMatchedSendsNothingOfItsUrl(): void
+    {
+        $this->assertSame(404, self::send('GET', '/reset-password/abc123?token=s3cret')->getStatusCode());
+
+        $sql = self::earlySql();
+        $this->assertStringNotContainsString('abc123', $sql);
+        $this->assertStringNotContainsString('s3cret', $sql);
+        $this->assertSame(['db_driver' => 'doctrine', 'method' => 'GET'], self::earlyTags());
+    }
+
+    public function testAMethodOverrideSymfonyRejectsDoesNotStopAStatementSentBeforeTheRouter(): void
+    {
+        $response = self::send('POST', '/purchases/1', ['HTTP_X_HTTP_METHOD_OVERRIDE' => 'no-such']);
+
+        $this->assertSame(400, $response->getStatusCode());
+        $this->assertSame(['db_driver' => 'doctrine'], self::earlyTags());
     }
 
     public function testOneCallSiteReachedFromTwoRoutesNamesEachRoute(): void
@@ -209,6 +266,8 @@ final class SqlcKernel extends Kernel
         $services->set(Middleware::class)->autowire()->tag('doctrine.middleware');
         $services = $services->defaults()->autowire();
         $services->set(PurchaseLookup::class)->public();
+        // Above the router's priority of 32, as a listener that loads something for every request.
+        $services->set(EarlyLookup::class)->tag('kernel.event_listener', ['event' => KernelEvents::REQUEST, 'priority' => 64]);
         $services->set(PurchaseController::class)->public()->tag('controller.service_arguments');
     }
 
@@ -232,6 +291,18 @@ final class PurchaseLookup
     public function buyer(int $purchase): string
     {
         return $this->connection->fetchOne('SELECT buyer FROM sqlc_route_purchase WHERE id = ?', [$purchase]);
+    }
+}
+
+final class EarlyLookup
+{
+    public function __construct(private readonly Connection $connection)
+    {
+    }
+
+    public function __invoke(RequestEvent $event): void
+    {
+        $this->connection->fetchOne('SELECT count(*) FROM sqlc_route_purchase');
     }
 }
 
