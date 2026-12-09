@@ -89,14 +89,32 @@ Don't read `req.route` in your own `app.use` middleware: Express hasn't set it t
 
 #### Hono
 
+Hono 4.8 or later:
+
 ```ts
 import { withRequestContext } from "@query-doctor/sqlcommenter-mikroorm/http";
-import { routePath } from "hono/route";
+import { matchedRoutes } from "hono/route";
 
 app.use((c, next) => {
-  withRequestContext({ route: routePath(c), method: c.req.method }, next);
+  const context = {
+    method: c.req.method,
+    // Read when each query runs: the route whose handler is running then. Middleware added
+    // with `app.use` matches as method "ALL", and gives no route.
+    get route() {
+      const running = matchedRoutes(c)[c.req.routeIndex];
+      return running && running.method !== "ALL" ? running.path : undefined;
+    },
+  };
+  return withRequestContext(context, next);
 });
 ```
+
+Register it before your routes and any middleware that queries the database. A query from a
+route's handler carries that route's pattern, with the path a sub-app is mounted at in front
+(`/api/things/:id`). Queries from `app.use` middleware, from a request no route matches, and from
+a route added with `app.all()`, which Hono records like middleware, carry `method` but no `route`.
+Middleware added for a method, such as `app.get("/admin/*", auth)`, is a route to Hono: its
+queries carry `/admin/*`, and so do those of a request it matched that then finds no route.
 
 #### Fastify
 

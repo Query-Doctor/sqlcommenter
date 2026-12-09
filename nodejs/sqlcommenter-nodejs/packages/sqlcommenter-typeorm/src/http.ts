@@ -6,12 +6,11 @@ import type { RequestContext } from "./request-context.js";
  * issued during it picks up `route` (and any other provided fields such as `method` and
  * `controller`) without exposing the underlying AsyncLocalStorage API.
  *
- * `next` is invoked for its side effect and its return value is ignored, so the parameter
- * accepts any nullary callback — including framework hook callbacks like Fastify's
- * `done: (err?: Error) => void` or Express's `next`.
+ * Returns what `next` returns, so a middleware that must hand back `next()`'s promise (Hono's)
+ * can return this call. A callback such as Fastify's `done` or Express's `next` fits as well.
  */
-export function withRequestContext(context: RequestContext, next: () => unknown) {
-  als.run(context, next);
+export function withRequestContext<T>(context: RequestContext, next: () => T): T {
+  return als.run(context, next);
 }
 
 export type { RequestContext, WellKnownFields } from "./request-context.js";
