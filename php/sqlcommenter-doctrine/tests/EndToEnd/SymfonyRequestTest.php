@@ -78,9 +78,9 @@ final class SymfonyRequestTest extends TestCase
         self::$reader->executeQuery('SELECT pg_stat_statements_reset()');
     }
 
-    private static function handle(string $method, string $path): Response
+    private static function handle(string $method, string $path, array $server = []): Response
     {
-        $request = Request::create($path, $method);
+        $request = Request::create($path, $method, server: $server);
         $response = self::$kernel->handle($request, HttpKernelInterface::MAIN_REQUEST, false);
         self::$kernel->terminate($request, $response);
         self::assertSame(200, $response->getStatusCode());
@@ -127,6 +127,23 @@ final class SymfonyRequestTest extends TestCase
         $tags = self::lookupTags();
         $this->assertSame('/buyers/{buyer}/purchases/{id}', $tags['route']);
         $this->assertSame('POST', $tags['method']);
+    }
+
+    public function testAMethodOverrideThatIsNoHttpMethodIsLeftOut(): void
+    {
+        // A route declared without `methods` matches whatever method Symfony reads.
+        self::handle('POST', '/any/purchases/1', ['HTTP_X_HTTP_METHOD_OVERRIDE' => 'SECRET']);
+
+        $tags = self::lookupTags();
+        $this->assertSame('/any/purchases/{id}', $tags['route']);
+        $this->assertArrayNotHasKey('method', $tags);
+    }
+
+    public function testAMethodOverrideThatIsAnHttpMethodIsSent(): void
+    {
+        self::handle('POST', '/any/purchases/1', ['HTTP_X_HTTP_METHOD_OVERRIDE' => 'PATCH']);
+
+        $this->assertSame('PATCH', self::lookupTags()['method']);
     }
 
     // No test sends two requests at once: a PHP-FPM worker handles one request at a time, so
@@ -201,6 +218,8 @@ final class SqlcKernel extends Kernel
             ->controller([PurchaseController::class, 'show'])->methods(['GET']);
         $routes->add('buyer_purchase_show', '/buyers/{buyer}/purchases/{id}')
             ->controller([PurchaseController::class, 'showForBuyer'])->methods(['POST']);
+        $routes->add('any_purchase_show', '/any/purchases/{id}')
+            ->controller([PurchaseController::class, 'show']);
     }
 }
 
