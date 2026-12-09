@@ -556,3 +556,36 @@ def test_a_fastapi_endpoint_in_a_mounted_app_sends_the_route_with_the_mount_pref
         assert client.get("/v1/orders/7").json() == "ok"
     tags = stored_tags(marker)
     assert (tags["route"], tags["controller"], tags["method"]) == ("/v1/orders/{order_id}", "show_order", "GET")
+
+
+@needs_pg
+def test_an_empty_route_name_is_left_out_rather_than_sent_empty():
+    pytest.importorskip("fastapi")
+    from importlib.metadata import version
+
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from query_doctor_sqlcommenter.fastapi import SQLCommenterMiddleware
+
+    engine = instrument(sa.create_engine(f"postgresql+psycopg://{PG}"))
+    marker = f"m_{uuid.uuid4().hex}"
+    app = FastAPI()
+    app.add_middleware(SQLCommenterMiddleware)
+
+    # FastAPI keeps name="" as the route's name: an empty controller.
+    @app.get("/orders/{order_id}", name="")
+    def show_order(order_id: int):
+        with engine.connect() as conn:
+            conn.execute(sa.text(f"SELECT 1 AS {marker}"))  # site: fastapi-empty-name
+        return "ok"
+
+    with TestClient(app) as client:
+        assert client.get("/orders/7").json() == "ok"
+    assert read_tags(stored_text(marker)) == {
+        "db_driver": "sqlalchemy",
+        "file": site(HERE, "fastapi-empty-name", "conn.execute"),
+        "framework": f"fastapi:{version('fastapi')}",
+        "func_name": qualname(show_order),
+        "method": "GET",
+        "route": "/orders/{order_id}",
+    }
