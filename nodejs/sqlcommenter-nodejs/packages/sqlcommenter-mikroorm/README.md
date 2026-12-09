@@ -31,7 +31,7 @@ Simply call `patchMikroORM` on your MikroORM instance after initialization.
 Before:
 
 ```ts
-import { MikroORM } from "@mikro-orm/core";
+import { MikroORM } from "@mikro-orm/postgresql";
 
 const orm = await MikroORM.init({
   dbName: "my-db",
@@ -42,7 +42,7 @@ const orm = await MikroORM.init({
 After:
 
 ```ts
-import { MikroORM } from "@mikro-orm/core";
+import { MikroORM } from "@mikro-orm/postgresql";
 import { patchMikroORM } from "@query-doctor/sqlcommenter-mikroorm";
 
 const mikroORM = await MikroORM.init({
