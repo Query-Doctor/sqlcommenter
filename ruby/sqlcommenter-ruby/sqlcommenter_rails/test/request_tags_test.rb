@@ -6,8 +6,8 @@ class RequestTagsTest < Minitest::Test
   FakeRequest = Struct.new(:route_uri_pattern, :request_method)
   FakeController = Struct.new(:controller_name, :action_name, :request)
 
-  def tags(context)
-    SqlcommenterRails::RequestTags.from(context)
+  def tags(context, env = nil)
+    SqlcommenterRails::RequestTags.from(context, env)
   end
 
   def test_names_the_controller_action_route_pattern_and_method
@@ -21,9 +21,18 @@ class RequestTagsTest < Minitest::Test
     assert_equal({ "action" => "show", "controller" => "posts", "method" => "PATCH", "route" => nil }, tags(controller: controller))
   end
 
-  def test_outside_a_controller_there_are_no_request_keys
+  def test_outside_a_request_there_are_no_request_keys
     assert_equal({}, tags({}))
     assert_equal({}, tags(job: Object.new))
+  end
+
+  def test_in_a_request_before_any_controller_there_is_only_the_method
+    assert_equal({ "method" => "DELETE" }, tags({}, { "REQUEST_METHOD" => "DELETE", "PATH_INFO" => "/x/1" }))
+  end
+
+  def test_a_method_rails_does_not_know_is_left_out
+    assert_equal({}, tags({}, { "REQUEST_METHOD" => "FROBNICATE" }))
+    assert_equal({}, tags({}, {}))
   end
 
   def test_the_tags_of_a_statement_include_the_request_keys

@@ -7,6 +7,24 @@ module SqlcommenterRails
   # matches one route, so a call site still sends one statement text per route.
   module RequestTags
     KEYS = %w[action controller method route].freeze
+    ENV_KEY = :sqlcommenter_rails_env
+
+    # First in the app's middleware stack, so a statement sent before any controller runs (by
+    # middleware, by a Rack app mounted in the routes, or for a request no route matches) still
+    # carries the request's method.
+    class Middleware
+      def initialize(app)
+        @app = app
+      end
+
+      def call(env)
+        previous = ActiveSupport::IsolatedExecutionState[ENV_KEY]
+        ActiveSupport::IsolatedExecutionState[ENV_KEY] = env
+        @app.call(env)
+      ensure
+        ActiveSupport::IsolatedExecutionState[ENV_KEY] = previous
+      end
+    end
 
     module_function
 
@@ -14,11 +32,11 @@ module SqlcommenterRails
       from(ActiveSupport::ExecutionContext.to_h)
     end
 
-    # `context` is an ExecutionContext hash. Outside a controller action it holds no controller,
-    # and there are no request keys.
-    def from(context)
+    # `context` is an ExecutionContext hash; `env` the Rack env of the request in progress, nil
+    # outside one. Outside a controller action there is no route, controller or action.
+    def from(context, env = ActiveSupport::IsolatedExecutionState[ENV_KEY])
       controller = context[:controller]
-      return {} unless controller.respond_to?(:request)
+      return method_of(env) unless controller.respond_to?(:request)
 
       request = controller.request
       {
@@ -30,6 +48,14 @@ module SqlcommenterRails
         # The matched route's pattern, `/posts/:id(.:format)`; nil when no route matched.
         "route" => request&.route_uri_pattern,
       }
+    end
+
+    # Read when the statement is sent, so after Rack::MethodOverride has run, as a controller's
+    # request_method is. A method Rails does not know is left out: a client could otherwise give
+    # each statement a text of its own.
+    def method_of(env)
+      method = env&.fetch("REQUEST_METHOD", nil)
+      ActionDispatch::Request::HTTP_METHOD_LOOKUP.key?(method) ? { "method" => method } : {}
     end
   end
 end

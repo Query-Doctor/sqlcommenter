@@ -142,6 +142,44 @@ class RequestKeysTest < ActionDispatch::IntegrationTest
     assert_title_of(read_tags(recorded(POST_BY_ID)), "/:locale/posts/:id(.:format)")
   end
 
+  def test_middleware_before_the_router_sends_the_method_and_no_route
+    patch "/posts/2"
+    assert_equal({ "method" => "PATCH" }, request_keys(read_tags(recorded("session_lookup"))))
+    assert_equal({ "action" => "update", "controller" => "posts", "method" => "PATCH", "route" => "/posts/:id(.:format)" },
+                 request_keys(read_tags(recorded(POST_BY_ID))))
+  end
+
+  def test_a_rack_app_mounted_in_the_routes_sends_the_method_and_no_route
+    get "/rack/anything"
+    assert_equal 200, response.status
+    assert_equal({ "method" => "GET" }, request_keys(read_tags(recorded("mounted_rack_app"))))
+  end
+
+  def test_a_request_no_route_matches_sends_nothing_of_its_path_or_query_string
+    sent = with_error_pages { DriverSpy.record { get "/reset-password/abc123?token=s3cret" } }
+    assert_equal 404, response.status
+    assert_equal({ "method" => "GET" }, request_keys(read_tags(sent_once(sent, "session_lookup"))))
+    assert_equal({ "action" => "show", "controller" => "errors", "method" => "GET", "route" => "/404(.:format)" },
+                 request_keys(read_tags(sent_once(sent, "error_page"))))
+    sent.each { |statement| refute_match(/abc123|s3cret|reset-password/, statement.sql) }
+  end
+
+  # The error page an app renders, through config.exceptions_app, instead of the exception the
+  # other tests raise.
+  def with_error_pages
+    show_exceptions = Rails.application.env_config["action_dispatch.show_exceptions"]
+    Rails.application.env_config["action_dispatch.show_exceptions"] = :all
+    yield
+  ensure
+    Rails.application.env_config["action_dispatch.show_exceptions"] = show_exceptions
+  end
+
+  def sent_once(sent, pattern)
+    matching = sent.select { |statement| statement.sql.match?(pattern) }
+    assert_equal 1, matching.size, sent.map(&:sql).inspect
+    matching.first.sql
+  end
+
   def request_keys(tags)
     tags.slice(*SqlcommenterRails::RequestTags::KEYS)
   end

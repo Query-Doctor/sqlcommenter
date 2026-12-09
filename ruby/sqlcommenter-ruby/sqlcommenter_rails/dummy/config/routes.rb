@@ -10,6 +10,9 @@ Rails.application.routes.draw do
   namespace :admin do
     get "/posts/:id", to: "posts#show"
   end
+  # A Rack app, not a controller: Rails records no controller for it.
+  mount ->(_env) { [200, {}, [ActiveRecord::Base.connection.select_value("SELECT current_database() AS mounted_rack_app")]] }, at: "/rack"
+  get "/404", to: "errors#show"
   scope "/:locale", constraints: { locale: /en|fr/ } do
     get "/posts/:id", to: "posts#show"
   end
