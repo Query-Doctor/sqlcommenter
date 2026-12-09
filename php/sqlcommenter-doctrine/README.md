@@ -73,7 +73,10 @@ $entityManager = new EntityManager($connection, $ormConfig);
 - `route`: in a Symfony app, the path pattern of the route that matched the request, as
   `Route::getPath()` returns it: `/users/{id}`, never `/users/42`, with inline requirements and
   defaults such as `{id<\d+>}` left out.
-- `method`: the request's HTTP method.
+- `method`: the request's HTTP method, as Symfony reads it, when it is one HTTP defines: `GET`,
+  `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`, `CONNECT` or `TRACE`. Symfony takes any
+  word in capitals, from the request line or an `X-HTTP-Method-Override` header, and a route
+  declared without `methods` matches it, so another word is left out.
 - `db_driver`: always `doctrine`.
 
 `route` and `method` come from the main request on the request stack, so a sub-request (a

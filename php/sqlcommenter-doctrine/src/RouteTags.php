@@ -11,6 +11,13 @@ final class RouteTags
 {
     private const CACHE_KEY = 'query_doctor.sqlcommenter.route_paths';
 
+    /**
+     * The methods HTTP defines (RFC 9110, and PATCH). Symfony accepts any word of capital
+     * letters as the method, from the request line or from an `X-HTTP-Method-Override` header,
+     * and a route declared without `methods` matches it, so any other word is the client's text.
+     */
+    private const METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS', 'CONNECT', 'TRACE'];
+
     /** @var array<string, string>|null route name => path pattern */
     private ?array $paths = null;
 
@@ -31,7 +38,8 @@ final class RouteTags
         if ($path === null) {
             return [];
         }
-        return ['method' => $request->getMethod(), 'route' => $path];
+        $method = $request->getMethod();
+        return in_array($method, self::METHODS, true) ? ['method' => $method, 'route' => $path] : ['route' => $path];
     }
 
     /**
