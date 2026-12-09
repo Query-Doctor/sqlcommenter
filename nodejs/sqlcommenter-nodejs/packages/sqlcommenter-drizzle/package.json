@@ -61,6 +61,8 @@
     "fastify4": "npm:fastify@^4.29.1",
     "fastify4-0": "npm:fastify@4.0.0",
     "hono": "^4.13.23",
+    "hono4": "npm:hono@4.8.0",
+    "hono5": "npm:hono@^5.0.0",
     "pg": "^8.23.1",
     "postgres": "^3.4.10",
     "tsx": "^4.23.15",

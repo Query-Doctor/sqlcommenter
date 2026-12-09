@@ -62,6 +62,8 @@
     "fastify": "^5.12.8",
     "fastify4": "npm:fastify@^4.29.1",
     "fastify4-0": "npm:fastify@4.0.0",
+    "hono4": "npm:hono@4.8.0",
+    "hono5": "npm:hono@^5.0.0",
     "pg": "^8.23.1",
     "tsx": "^4.23.15",
     "typescript": "^5.9.3"
