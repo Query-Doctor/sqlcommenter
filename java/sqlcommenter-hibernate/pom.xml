@@ -153,6 +153,13 @@
       <version>${spring.version}</version>
       <scope>provided</scope>
     </dependency>
+    <!-- Read only when the app has it, for the method of a request before its controller. -->
+    <dependency>
+      <groupId>jakarta.servlet</groupId>
+      <artifactId>jakarta.servlet-api</artifactId>
+      <version>6.0.0</version>
+      <scope>provided</scope>
+    </dependency>
 
     <dependency>
       <groupId>org.junit.jupiter</groupId>

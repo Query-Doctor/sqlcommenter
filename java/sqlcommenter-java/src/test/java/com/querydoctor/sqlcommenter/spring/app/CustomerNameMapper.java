@@ -8,4 +8,7 @@ import org.apache.ibatis.annotations.Select;
 public interface CustomerNameMapper {
   @Select("select name from sqlc_spring_customer where id = #{id}")
   String find(long id);
+
+  @Select("select count(*) as mybatis_sessions from sqlc_spring_customer")
+  long countSessions();
 }

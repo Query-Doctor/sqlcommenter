@@ -5,8 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.reflect.Proxy;
 import java.util.HashMap;
 import java.util.Map;
 import org.hibernate.resource.jdbc.spi.StatementInspector;
@@ -14,6 +16,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 class RequestTagsTest {
   static final String ATTRIBUTE = "com.querydoctor.sqlcommenter.request_tags";
@@ -76,6 +79,48 @@ class RequestTagsTest {
     assertEquals(Map.of(), RequestTags.current());
   }
 
+  /**
+   * A servlet filter, such as a session lookup, runs before Spring MVC picks a controller, so the
+   * interceptor has recorded nothing yet: the statement carries the method and no route.
+   */
+  @Test
+  void aStatementBeforeTheControllerCarriesTheMethodAndNoRoute() {
+    RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request("POST")));
+
+    String sql = new SqlCommenterStatementInspector().inspect("select 1");
+
+    assertTrue(sql.contains("method='POST'"), sql);
+    assertFalse(sql.contains("route="), sql);
+    assertEquals(Map.of("method", "POST"), RequestTags.current());
+  }
+
+  @Test
+  void anAppWithSpringWebButNoServletApiStillGetsItsStatementsTagged() throws Exception {
+    ClassLoader withoutServlet = new Refusing(getClass().getClassLoader(), "jakarta.servlet.");
+    assertThrows(
+        ClassNotFoundException.class,
+        () -> withoutServlet.loadClass("jakarta.servlet.http.HttpServletRequest"));
+    RequestContextHolder.setRequestAttributes(new FakeRequestAttributes(Map.of()));
+
+    StatementInspector inspector =
+        (StatementInspector)
+            withoutServlet
+                .loadClass(SqlCommenterStatementInspector.class.getName())
+                .getDeclaredConstructor()
+                .newInstance();
+
+    assertTrue(inspector.inspect("select 1").startsWith("select 1/*db_driver='hibernate'"));
+  }
+
+  /** An HTTP request with {@code method} and no attributes. */
+  static HttpServletRequest request(String method) {
+    return (HttpServletRequest)
+        Proxy.newProxyInstance(
+            RequestTagsTest.class.getClassLoader(),
+            new Class<?>[] {HttpServletRequest.class},
+            (proxy, m, args) -> m.getName().equals("getMethod") ? method : null);
+  }
+
   @Test
   void anAppWithoutSpringWebStillGetsItsStatementsTagged() throws Exception {
     ClassLoader withoutSpringWeb = new WithoutSpringWeb(getClass().getClassLoader());
@@ -93,16 +138,26 @@ class RequestTagsTest {
     assertTrue(inspector.inspect("select 1").startsWith("select 1/*db_driver='hibernate'"));
   }
 
-  /** Loads this package's classes itself and refuses every class from spring-web. */
-  static final class WithoutSpringWeb extends ClassLoader {
+  /** Refuses every class from spring-web. */
+  static final class WithoutSpringWeb extends Refusing {
     WithoutSpringWeb(ClassLoader parent) {
+      super(parent, "org.springframework.web.");
+    }
+  }
+
+  /** Loads this package's classes itself and refuses every class under {@code refused}. */
+  static class Refusing extends ClassLoader {
+    private final String refused;
+
+    Refusing(ClassLoader parent, String refused) {
       super(parent);
+      this.refused = refused;
     }
 
     @Override
     protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
       synchronized (getClassLoadingLock(name)) {
-        if (name.startsWith("org.springframework.web.")) throw new ClassNotFoundException(name);
+        if (name.startsWith(refused)) throw new ClassNotFoundException(name);
         if (!name.startsWith(RequestTags.class.getPackageName() + ".")) {
           return super.loadClass(name, resolve);
         }

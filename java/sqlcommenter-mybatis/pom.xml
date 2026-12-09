@@ -154,6 +154,12 @@
       <artifactId>spring-web</artifactId>
       <scope>provided</scope>
     </dependency>
+    <!-- Read only when the app has it, for the method of a request before its controller. -->
+    <dependency>
+      <groupId>jakarta.servlet</groupId>
+      <artifactId>jakarta.servlet-api</artifactId>
+      <scope>provided</scope>
+    </dependency>
 
     <dependency>
       <groupId>org.junit.jupiter</groupId>
