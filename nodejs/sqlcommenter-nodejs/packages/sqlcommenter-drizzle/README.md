@@ -34,7 +34,7 @@ Before:
 // db/drizle.ts
 import { drizzle } from "drizzle-orm/postgres-js";
 
-const db = drizzle(process.env.DATABASE_URL);
+const db = drizzle(process.env.DATABASE_URL!);
 ```
 
 After:
@@ -44,7 +44,7 @@ After:
 import { drizzle } from "drizzle-orm/postgres-js";
 import { patchDrizzle } from "@query-doctor/sqlcommenter-drizzle";
 
-const db = patchDrizzle(drizzle(process.env.DATABASE_URL));
+const db = patchDrizzle(drizzle(process.env.DATABASE_URL!));
 ```
 
 ### Emitting route information
