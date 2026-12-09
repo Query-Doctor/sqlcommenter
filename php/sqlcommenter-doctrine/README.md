@@ -46,6 +46,7 @@ Pass the middleware in the DBAL configuration the connection is built with:
 ```php
 use Doctrine\DBAL\Configuration;
 use Doctrine\DBAL\DriverManager;
+use Doctrine\ORM\EntityManager;
 use QueryDoctor\SqlCommenter\Doctrine\Middleware;
 
 $config = new Configuration();
