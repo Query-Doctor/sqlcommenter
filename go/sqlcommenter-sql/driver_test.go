@@ -284,3 +284,21 @@ func TestRequestKeysComeFromTheContext(t *testing.T) {
 		}
 	}
 }
+
+// An empty method, or an empty pattern, from route.NewContext is left out of
+// the comment, never sent as an empty value.
+func TestEmptyRequestValuesAreLeftOut(t *testing.T) {
+	db, rec := openFake(t, false)
+	db.ExecContext(route.NewContext(context.Background(), "/users/{id}", ""), "SELECT 1")
+	db.ExecContext(route.NewContext(context.Background(), "", "GET"), "SELECT 2")
+	got := rec.Take()
+	if len(got) != 2 {
+		t.Fatalf("recorded %q, want two statements", got)
+	}
+	if !strings.HasSuffix(got[0], `',route='%2Fusers%2F%7Bid%7D'*/`) || strings.Contains(got[0], "method=") {
+		t.Errorf("route without method: %q", got[0])
+	}
+	if strings.Contains(got[1], "method=") || strings.Contains(got[1], "route=") {
+		t.Errorf("method without route: %q", got[1])
+	}
+}
