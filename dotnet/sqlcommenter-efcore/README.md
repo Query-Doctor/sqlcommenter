@@ -88,6 +88,19 @@ SELECT u."Name" FROM "Users" AS u WHERE u."Id" = @p0 /*action='GetAsync',control
   `/users/{id}` from `app.MapGet("/users/{id}", ...)` and the routes every other integration in
   this repository sends. Before routing has matched an endpoint, as in middleware that runs ahead
   of it, there is no `route`.
+  - A `WebApplication` routes before any middleware added with `app.Use`, unless the app calls
+    `UseRouting` itself, so a session lookup in such middleware carries the route the request
+    matched. Middleware placed ahead of `UseRouting`, and of `UsePathBase`, which in a
+    `WebApplication` routes as well, sends `method` and no `route`.
+  - A request no endpoint matches, a 404, or one whose path matches but whose method does not, a
+    405, sends `method` and no `route`. Nothing of its path or query string is sent.
+  - `MapGroup` prefixes and `[Area]`/`[Route]` prefixes are part of the pattern:
+    `/api/shops/{shopId}/items/{id}`.
+  - A conventionally routed action sends the route's template, such as
+    `/{controller=Home}/{action=Index}/{id?}`, shared by every action it reaches; `controller` and
+    `action` tell them apart.
+  - A prefix that `app.Map("/admin", ...)` or `UsePathBase` strips into `PathBase` is not in any
+    pattern, so the route lacks it. It is not added from the request, whose text is the client's.
 - `method` is `HttpContext.Request.Method`.
 - `action` is the action's method name, `GetAsync` here, as stack inspection names it, rather than
   MVC's action name, which drops the `Async` suffix.

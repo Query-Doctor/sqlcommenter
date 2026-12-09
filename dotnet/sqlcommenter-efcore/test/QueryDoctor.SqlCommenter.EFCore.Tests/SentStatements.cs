@@ -30,6 +30,12 @@ internal sealed class SentStatements : ILoggerProvider
         lock (_sent) return _sent.Where(sent => sent.Text.Contains(text, StringComparison.Ordinal)).ToList();
     }
 
+    /// <summary>Forgets the statements sent so far.</summary>
+    public void Clear()
+    {
+        lock (_sent) _sent.Clear();
+    }
+
     public void Dispose()
     {
         DataSource.Dispose();
