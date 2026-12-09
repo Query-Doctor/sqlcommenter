@@ -8,9 +8,9 @@ module SqlcommenterRails
 
     module_function
 
-    # `tags` maps keys to values; a nil value is left out.
+    # `tags` maps keys to values; a nil or empty value is left out.
     def serialize(tags)
-      pairs = tags.filter_map { |key, value| "#{encode(key)}='#{encode(value)}'" unless value.nil? }
+      pairs = tags.filter_map { |key, value| "#{encode(key)}='#{encode(value)}'" unless value.nil? || value.to_s.empty? }
       return "" if pairs.empty?
 
       "/*#{pairs.sort.join(",")}*/"

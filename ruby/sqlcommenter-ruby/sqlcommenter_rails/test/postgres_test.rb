@@ -96,6 +96,7 @@ class PostgresTest < Minitest::Test
                  tags.slice("application", "db_driver", "team"))
     assert_equal [script, line_of(script, "query_log_tags_mode")], call_site(tags["file"])
     refute tags.key?("route"), "outside a request: #{tags.inspect}"
+    assert_equal [], tags.keys & %w[tenant region], "an empty value is left out: #{tags.inspect}"
 
     tags = read_tags(recorded("session_lookup"))
     assert_equal({ "method" => "GET" }, tags.slice("action", "controller", "method", "route"), "before the router")

@@ -23,12 +23,24 @@ module SqlcommenterRails
       found = @finder.find(Thread.to_enum(:each_caller_location))
       tagged =
         if @query_logs
-          SqlcommenterRails.with_caller(found) { @query_logs.call(body, connection) }
+          without_empty_values(body, SqlcommenterRails.with_caller(found) { @query_logs.call(body, connection) })
         else
           "#{body}#{Comment.serialize(SqlcommenterRails.tags(found, RequestTags.current))}"
         end
       # pg_stat_statements drops a comment that follows the `;`, so the `;` stays last.
       semicolon ? "#{tagged};" : tagged
+    end
+
+    private
+
+    # Rails leaves out a query log tag whose value is nil but sends an empty one as `key=''`. In
+    # the sqlcommenter format every value is URL-encoded, so `''` can only be an empty value.
+    def without_empty_values(body, tagged)
+      comment = tagged.delete_prefix(body)
+      return tagged unless comment.match?(%r{\A /\*.*\*/\z}m)
+
+      pairs = comment[3...-2].split(",").reject { |pair| pair.end_with?("=''") }
+      pairs.empty? ? body : "#{body} /*#{pairs.join(",")}*/"
     end
   end
 end
