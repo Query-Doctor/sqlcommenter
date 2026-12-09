@@ -34,11 +34,20 @@ def fresh_pg_stat_statements():
         reset_pg_stat_statements()
 
 
-def stored_tags(marker):
+def stored_text(marker):
     text = recorded(f"postgresql+psycopg2://{PG}", marker)
     # A doubled %% left in the stored text would break URL decoding.
     assert "%%" not in text
-    return read_tags(text)
+    return text
+
+
+def stored_tags(marker):
+    return read_tags(stored_text(marker))
+
+
+# A path and query string that must never reach the comment.
+UNMATCHED = "/reset-password/abc123?token=s3cret"
+
 
 
 def test_outside_a_request_there_are_no_request_tags():
@@ -295,3 +304,77 @@ def test_concurrent_flask_requests_on_two_routes_keep_their_own_route():
         assert tags["file"] == site(HERE, "concurrent-flask", "conn.execute")
         assert tags["func_name"] == qualname(run)
 
+
+
+@needs_pg
+@pytest.mark.parametrize("status", [404, 405])
+def test_a_flask_request_no_route_matches_sends_its_method_and_nothing_of_its_url(status):
+    flask = pytest.importorskip("flask")
+    from importlib.metadata import version
+
+    engine = instrument(sa.create_engine(f"postgresql+psycopg://{PG}"))
+    marker = f"m_{uuid.uuid4().hex}"
+    app = flask.Flask(__name__)
+
+    @app.before_request
+    def load_session():
+        with engine.connect() as conn:
+            conn.execute(sa.text(f"SELECT 1 AS {marker}"))  # site: flask-unmatched
+
+    if status == 405:
+
+        @app.put("/reset-password/<code>")
+        def reset_password(code):
+            return "ok"
+
+    assert app.test_client().get(UNMATCHED).status_code == status
+    text = stored_text(marker)
+    assert "abc123" not in text and "s3cret" not in text
+    assert read_tags(text) == {
+        "db_driver": "sqlalchemy",
+        "file": site(HERE, "flask-unmatched", "conn.execute"),
+        "framework": f"flask:{version('flask')}",
+        "func_name": qualname(load_session),
+        "method": "GET",
+    }
+
+
+@needs_pg
+@pytest.mark.parametrize("status", [404, 405])
+def test_a_fastapi_request_no_route_matches_sends_its_method_and_nothing_of_its_url(status):
+    pytest.importorskip("fastapi")
+    from importlib.metadata import version
+
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from query_doctor_sqlcommenter.fastapi import SQLCommenterMiddleware
+
+    engine = instrument(sa.create_engine(f"postgresql+psycopg://{PG}"))
+    marker = f"m_{uuid.uuid4().hex}"
+    app = FastAPI()
+
+    @app.middleware("http")
+    async def load_session(request, call_next):
+        with engine.connect() as conn:
+            conn.execute(sa.text(f"SELECT 1 AS {marker}"))  # site: fastapi-unmatched
+        return await call_next(request)
+
+    app.add_middleware(SQLCommenterMiddleware)
+
+    if status == 405:
+
+        @app.put("/reset-password/{code}")
+        def reset_password(code: str):
+            return "ok"
+
+    with TestClient(app) as client:
+        assert client.get(UNMATCHED).status_code == status
+    text = stored_text(marker)
+    assert "abc123" not in text and "s3cret" not in text
+    assert read_tags(text) == {
+        "db_driver": "sqlalchemy",
+        "file": site(HERE, "fastapi-unmatched", "conn.execute"),
+        "framework": f"fastapi:{version('fastapi')}",
+        "func_name": qualname(load_session),
+        "method": "GET",
+    }

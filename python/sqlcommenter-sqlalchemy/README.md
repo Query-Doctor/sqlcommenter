@@ -40,6 +40,8 @@ With [query-doctor-sqlcommenter](../sqlcommenter-python/README.md) installed, a 
 inside a Flask request, or a FastAPI request served through its `SQLCommenterMiddleware`, also
 carries the request's `route`, `method`, `controller` (the Flask endpoint or FastAPI route name)
 and `framework`. This package does not depend on it; without it there are no request keys.
+A request no route matches sends `method` and `framework` only, and nothing of its path or
+query string.
 
 ```python
 from fastapi import FastAPI
