@@ -324,6 +324,18 @@ class SpringBootEndToEndTest {
   }
 
   @Test
+  void aClassLevelMappingIsPartOfTheRoute() throws Exception {
+    assertEquals("aa", get("/api/items/1"));
+
+    for (String prefix : List.of(HIBERNATE, MYBATIS)) {
+      List<Map<String, String>> tags = sentTags(prefix);
+      assertEquals(List.of("/api/items/{id}"), each(tags, "route"), prefix);
+      assertEquals(List.of("Item"), each(tags, "controller"), prefix);
+      assertEquals(List.of("show"), each(tags, "action"), prefix);
+    }
+  }
+
+  @Test
   void aTransactionalServiceInARequestTagsTheRouteAndTheLineInsideIt() throws Exception {
     assertEquals("aa", get("/customers/1/in-transaction"));
     assertTrue(app.getBean(CustomerService.class).ranInTransaction(), "Spring opened no transaction");
