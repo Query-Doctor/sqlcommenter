@@ -32,6 +32,13 @@ public class CommentsTests
         Assert.Equal("", Comments.Serialize([]));
     }
 
+    [Fact]
+    public void AnEmptyValueIsLeftOut()
+    {
+        Assert.Equal("/*db_driver='dapper'*/", Comments.Serialize([new("db_driver", "dapper"), new("method", "")]));
+        Assert.Equal("", Comments.Serialize([new("route", "")]));
+    }
+
     [Theory]
     [InlineData("SELECT 1", "SELECT 1/*c*/")]
     [InlineData("SELECT 1;", "SELECT 1/*c*/;")]
