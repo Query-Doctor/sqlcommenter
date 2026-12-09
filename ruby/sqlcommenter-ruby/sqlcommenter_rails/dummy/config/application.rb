@@ -5,6 +5,7 @@ require "active_record/railtie"
 require "action_controller/railtie"
 require "sqlcommenter_rails"
 require_relative "../lib/session_lookup"
+require_relative "../engines/blog/lib/blog/engine"
 
 module Dummy
   class Application < Rails::Application

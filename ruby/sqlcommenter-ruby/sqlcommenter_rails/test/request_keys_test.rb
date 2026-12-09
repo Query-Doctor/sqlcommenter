@@ -142,6 +142,25 @@ class RequestKeysTest < ActionDispatch::IntegrationTest
     assert_title_of(read_tags(recorded(POST_BY_ID)), "/:locale/posts/:id(.:format)")
   end
 
+  # The engine's router matches only the part of the path after the mount.
+  def test_a_mounted_engine_s_route_starts_with_the_mount_s_pattern
+    get "/blog/posts/2"
+    assert_equal "y", response.body
+    assert_equal({ "action" => "show", "controller" => "posts", "method" => "GET", "route" => "/blog/posts/:id(.:format)" },
+                 request_keys(read_tags(recorded(POST_BY_ID))))
+    reset_statements
+    get "/en/journal/posts/2"
+    assert_equal "/:locale/journal/posts/:id(.:format)", read_tags(recorded(POST_BY_ID))["route"]
+  end
+
+  def test_a_request_the_engine_does_not_route_sends_no_route
+    sent = with_error_pages { DriverSpy.record { get "/blog/nothing/s3cret" } }
+    assert_equal 404, response.status
+    assert_equal({ "action" => "show", "controller" => "errors", "method" => "GET", "route" => "/404(.:format)" },
+                 request_keys(read_tags(sent_once(sent, "error_page"))))
+    sent.each { |statement| refute_match(/s3cret|blog/, statement.sql) }
+  end
+
   def test_middleware_before_the_router_sends_the_method_and_no_route
     patch "/posts/2"
     assert_equal({ "method" => "PATCH" }, request_keys(read_tags(recorded("session_lookup"))))

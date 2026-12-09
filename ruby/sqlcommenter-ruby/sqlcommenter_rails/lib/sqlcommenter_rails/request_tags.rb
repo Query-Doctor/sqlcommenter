@@ -46,8 +46,15 @@ module SqlcommenterRails
         # After a `_method` override. A HEAD request stays HEAD, though the GET route serves it.
         "method" => request&.request_method,
         # The matched route's pattern, `/posts/:id(.:format)`; nil when no route matched.
-        "route" => request && matched_pattern(request.env),
+        "route" => request && route_of(request),
       }
+    end
+
+    # With the pattern of each engine mount the request went through in front:
+    # `/blog/posts/:id(.:format)`.
+    def route_of(request)
+      pattern = matched_pattern(request.env)
+      pattern && "#{request.get_header(EngineMount::ENV_KEY)}#{pattern}"
     end
 
     # The pattern of the route a router matched last for `env`. Rails 8.1 records the route and
