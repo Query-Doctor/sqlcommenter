@@ -176,13 +176,23 @@ await app.register(sqlcommenter); // before auth, etc.
 
 #### NestJS
 
-```ts
-import { withRequestContext } from "@query-doctor/sqlcommenter-mikroorm/http";
+On NestJS's default Express platform, add the Express middleware in `main.ts`:
 
-@Injectable()
-export class SqlcommenterMiddleware implements NestMiddleware {
-  use(req: Request, res: Response, next: NextFunction) {
-    withRequestContext({ route: req.path, method: req.method }, next);
-  }
+```ts
+import { NestFactory } from "@nestjs/core";
+import { sqlcommenterExpress } from "@query-doctor/sqlcommenter-mikroorm/express";
+import { AppModule } from "./app.module";
+
+async function bootstrap() {
+  const app = await NestFactory.create(AppModule);
+  app.use(sqlcommenterExpress());
+  await app.listen(3000);
 }
+bootstrap();
 ```
+
+A controller's queries carry its route pattern: `@Controller("users")` with `@Get(":id")` gives
+`/users/:id`, with a global prefix in front (`/api/users/:id`). Queries from Nest middleware run
+before Express matches a route, so they carry `method` but no `route`. Don't send `req.path` from
+a `NestMiddleware`: it is a path, not a pattern, and under `forRoutes("*")` it is `/` for every
+request.
