@@ -97,6 +97,9 @@ class PostgresTest < Minitest::Test
     assert_equal [script, line_of(script, "query_log_tags_mode")], call_site(tags["file"])
     refute tags.key?("route"), "outside a request: #{tags.inspect}"
 
+    tags = read_tags(recorded("session_lookup"))
+    assert_equal({ "method" => "GET" }, tags.slice("action", "controller", "method", "route"), "before the router")
+
     # read_tags also refuses a key sent twice, as Rails' `controller` and the package's would be.
     tags = read_tags(recorded('"posts"\."id" = \$1'))
     assert_equal({ "action" => "show", "controller" => "posts", "method" => "GET", "route" => "/posts/:id(.:format)", "team" => "billing" },

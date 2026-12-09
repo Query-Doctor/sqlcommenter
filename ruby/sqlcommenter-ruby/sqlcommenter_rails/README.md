@@ -77,13 +77,18 @@ log tags. Rails records it for every action of a controller built on `ActionCont
 ends. `ExecutionContext` is internal to Rails (`:nodoc:`); it is the same on Rails 7.2, 8.0 and
 8.1.
 
-A statement outside a controller action carries none of the four: a job, a console, a rake task,
-a test with no request, a Rack app mounted in the routes, or middleware running before the
-router. In a mounted engine the route is the engine's own pattern, without the path it is
-mounted at.
+A statement sent in a request but outside a controller action carries only `method`: one sent by
+middleware before the router has picked a route, by a Rack app mounted in the routes, or while
+Rails answers a request no route matches. Nothing of the request's path or query string is sent.
+The gem's railtie puts a middleware first in the app's stack to read the method. A statement
+outside any request carries none of the four: a job, a console, a rake task, a test with no
+request.
+
+In a mounted engine the route is the engine's own pattern, without the path it is mounted at.
 
 Prepared statements stay on. Every request that matches one route sends the same four values, so
-a call site sends one statement text per route and prepares it once on each connection.
+a call site sends one statement text per route and prepares it once on each connection. Before a
+controller runs, it sends one per method.
 
 ## Apps that use query log tags
 

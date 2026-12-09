@@ -5,6 +5,8 @@ require "active_record/railtie"
 
 module SqlcommenterRails
   class Railtie < ::Rails::Railtie
+    config.app_middleware.insert_before 0, RequestTags::Middleware
+
     initializer "sqlcommenter_rails.transformer", after: "active_record.query_log_tags_config" do
       # Runs after Active Record's own after_initialize, which adds QueryLogs to the
       # transformers when the app turned query log tags on.
