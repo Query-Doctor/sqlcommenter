@@ -50,8 +50,9 @@ func FromContext(ctx context.Context) (pattern, method string) {
 //
 // The pattern is looked up before the request reaches mux, because mux sets
 // Request.Pattern only on the request it is handed, which middleware in
-// between may have replaced. A request mux matches no pattern for gets
-// neither key.
+// between may have replaced. Middleware that changes the path, such as
+// http.StripPrefix, goes outside, not in between. A request mux matches no
+// pattern for gets neither key.
 func Middleware(mux *http.ServeMux) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
