@@ -59,3 +59,25 @@ func TestPreSeesNoRoute(t *testing.T) {
 		t.Errorf("stored %q, want nothing", got)
 	}
 }
+
+// A request whose path matches a route registered for other methods matches
+// no route: Echo answers 405, or 204 to OPTIONS, from a handler of its own.
+func TestNoRouteForAnotherMethod(t *testing.T) {
+	var got [2]string
+	e := echo.New()
+	e.Use(echoroute.Middleware())
+	e.Use(func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c echo.Context) error {
+			got[0], got[1] = route.FromContext(c.Request().Context())
+			return next(c)
+		}
+	})
+	e.GET("/users/:id", func(c echo.Context) error { return nil })
+	for _, method := range []string{"POST", "OPTIONS"} {
+		got = [2]string{"unset"}
+		e.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(method, "/users/42", nil))
+		if got != [2]string{} {
+			t.Errorf("%s /users/42: stored %q, want nothing", method, got)
+		}
+	}
+}
