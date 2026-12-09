@@ -203,6 +203,23 @@ final class SymfonyRequestTest extends TestCase
         $this->assertSame('PATCH', self::lookupTags()['method']);
     }
 
+    public function testARouteInAPrefixedCollectionNamesTheWholePattern(): void
+    {
+        self::handle('GET', '/api/v2/purchases/1');
+
+        $this->assertSame('/api/{version}/purchases/{id}', self::lookupTags()['route']);
+    }
+
+    public function testASubRequestNamesTheRouteOfTheMainRequest(): void
+    {
+        // The controller forwards to a sub-request that carries a `_route` of its own.
+        self::handle('GET', '/forwarded/purchases/1');
+
+        $tags = self::lookupTags();
+        $this->assertSame('/forwarded/purchases/{id}', $tags['route']);
+        $this->assertSame('GET', $tags['method']);
+    }
+
     // No test sends two requests at once: a PHP-FPM worker handles one request at a time, so
     // two requests never share a process. Long-running servers such as Octane are not tested.
 
@@ -279,6 +296,11 @@ final class SqlcKernel extends Kernel
             ->controller([PurchaseController::class, 'showForBuyer'])->methods(['POST']);
         $routes->add('any_purchase_show', '/any/purchases/{id}')
             ->controller([PurchaseController::class, 'show']);
+        $routes->collection('api_')->prefix('/api/{version}')
+            ->add('purchase_show', '/purchases/{id}')
+            ->controller([PurchaseController::class, 'show'])->methods(['GET']);
+        $routes->add('forwarded_purchase_show', '/forwarded/purchases/{id}')
+            ->controller([PurchaseController::class, 'forward'])->methods(['GET']);
     }
 }
 
@@ -308,8 +330,16 @@ final class EarlyLookup
 
 final class PurchaseController
 {
-    public function __construct(private readonly PurchaseLookup $lookup)
+    public function __construct(
+        private readonly PurchaseLookup $lookup,
+        private readonly HttpKernelInterface $kernel,
+    ) {
+    }
+
+    public function forward(Request $request, int $id): Response
     {
+        $attributes = ['_controller' => [self::class, 'show'], '_route' => 'purchase_show', 'id' => $id];
+        return $this->kernel->handle($request->duplicate([], null, $attributes), HttpKernelInterface::SUB_REQUEST);
     }
 
     public function show(int $id): Response
