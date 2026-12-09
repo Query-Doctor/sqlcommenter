@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from asgiref.sync import async_to_sync
 from django.db import connections
-from django.test import AsyncClient, Client, TransactionTestCase
+from django.test import AsyncClient, Client, TransactionTestCase, override_settings
 
 from .. import pg
 from . import views
@@ -92,3 +92,30 @@ class RequestTests(TransactionTestCase):
             [("/ameet/a/", "ameet-a"), ("/ameet/b/", "ameet-b")],
             VIEWS, pg.line_of(views.ameet_then_count, "acount()"), at="await", func_name="ameet_then_count",
         )
+
+
+@override_settings(
+    ROOT_URLCONF="tests.django.session_urls",
+    MIDDLEWARE=["query_doctor_sqlcommenter.django.middleware.SqlCommenter", "tests.django.session_urls.SessionLookup"],
+)
+class RoutingTests(TransactionTestCase):
+    def get(self, url):
+        """The status, and the tags of the middleware's and the view's queries, as the driver received them."""
+        with sent() as texts:
+            # A new client, so it loads the overridden middleware.
+            status = Client().get(url).status_code
+        by_label = {}
+        for text in texts:
+            for label in ("session_lookup", "in_view"):
+                if f" AS {label}" in text:
+                    by_label[label] = (text, pg.read_tags(text))
+        assert sorted(by_label) == ["in_view", "session_lookup"], texts
+        return status, by_label
+
+    def test_an_unmatched_request_sends_no_route_and_nothing_of_its_url(self):
+        status, by_label = self.get("/reset-password/abc123?token=s3cret")
+        assert status == 404
+        for text, tags in by_label.values():
+            assert "abc123" not in text and "s3cret" not in text and "reset" not in text, text
+            assert tags["method"] == "GET"
+            assert not {"route", "controller"} & set(tags), tags

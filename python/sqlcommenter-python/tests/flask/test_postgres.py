@@ -6,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 from importlib.metadata import version
 
 import pytest
-from flask import Flask, copy_current_request_context, request
+from flask import Blueprint, Flask, copy_current_request_context, request
 
 from .. import cursors, pg
 from ..cursors import commenter_connection
@@ -178,6 +178,61 @@ def test_prepared_statements_are_kept_apart_per_route():
             pg.read_tags(row[0]), HERE, pg.line_of(show_coupon, "cur.execute"), at="cur.execute",
             func_name="show_coupon",
         )
+
+
+# A second app that queries on every request in before_request, as a session
+# lookup does, and whose routes come from nested blueprints.
+def select_as(suffix):
+    conn = commenter_connection(request.headers["x-driver"])
+    try:
+        cur = conn.cursor()
+        cur.execute(f"SELECT 1 AS {MARKER}_{suffix}")
+        return cur.fetchone()[0]
+    finally:
+        conn.close()
+
+
+things = Blueprint("things", __name__, url_prefix="/things")
+
+
+@things.route("/<int:thing_id>")
+def show_thing(thing_id):
+    return {"id": select_as("in_view")}
+
+
+v1 = Blueprint("v1", __name__, url_prefix="/api/v1")
+v1.register_blueprint(things)
+
+site = Flask(__name__)
+site.register_blueprint(v1)
+
+
+@site.before_request
+def look_up_session():
+    select_as("session_lookup")
+
+
+@site.errorhandler(404)
+def not_found(e):
+    select_as("in_view")
+    return {}, 404
+
+
+def sent_as(suffix):
+    [text] = [text for text in cursors.sent if f"{MARKER}_{suffix}" in text]
+    return text
+
+
+@by_driver
+def test_an_unmatched_request_sends_no_route_and_nothing_of_its_url(driver):
+    response = site.test_client().get("/reset-password/abc123?token=s3cret", headers={"x-driver": driver})
+    assert response.status_code == 404
+    texts = [sent_as("session_lookup"), sent_as("in_view")]
+    for text in texts:
+        assert "abc123" not in text and "s3cret" not in text and "reset" not in text, text
+        tags = pg.read_tags(text)
+        assert tags["method"] == "GET"
+        assert not {"route", "controller"} & set(tags), tags
 
 
 # A query with no app frame (scenario 10) is pinned in tests/psycopg*/: Flask sends no SQL of its own.
