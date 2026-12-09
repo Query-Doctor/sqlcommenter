@@ -110,6 +110,33 @@ async fn an_unmatched_request_sends_no_route_and_nothing_of_its_url() {
     }
 }
 
+// Middleware wrapped later runs first, outside the request scope.
+#[actix_web::test]
+async fn middleware_wrapped_before_sqlcommenter_sees_the_route_and_after_it_nothing() {
+    let users = "/*func_name='f',method='GET',route='%2Fusers%2F%7Bid%7D'*/";
+    let seen = Seen::default();
+    let inside = init_service(
+        App::new()
+            .app_data(seen.clone())
+            .wrap(from_fn(session))
+            .wrap(SqlCommenter)
+            .route("/users/{id}", web::get().to(comment)),
+    )
+    .await;
+    assert_eq!(send(&inside, Method::GET, "/users/1").await, users);
+    assert_eq!(take(&seen), [users]);
+    let outside = init_service(
+        App::new()
+            .app_data(seen.clone())
+            .wrap(SqlCommenter)
+            .wrap(from_fn(session))
+            .route("/users/{id}", web::get().to(comment)),
+    )
+    .await;
+    assert_eq!(send(&outside, Method::GET, "/users/1").await, users);
+    assert_eq!(take(&seen), [COMMENT]);
+}
+
 // Before routing, actix matches the path alone, so wrapped around the app the middleware
 // cannot see guards. Wrapped on the resources, it runs after routing and sees the right one.
 #[actix_web::test]

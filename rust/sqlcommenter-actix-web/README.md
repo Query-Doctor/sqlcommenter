@@ -35,6 +35,7 @@ actix_web::rt::spawn(sqlcommenter_actix_web::carry(async move { /* … */ }));
 
 ## Known limits
 
+- Make `.wrap(SqlCommenter)` the last `wrap` call. actix runs the last-wrapped middleware first, so middleware wrapped after it runs outside the request and its queries carry neither key.
 - Wrapped around the app or a scope, the middleware runs before routing, where actix matches paths without guards. Two resources with overlapping paths that only a guard tells apart both report the pattern registered first; wrap each of those resources instead.
 - A request no resource matched sends `method` alone.
 - Each route a call site is reached from is a separate statement text, so drivers that cache prepared statements by text hold one per route.

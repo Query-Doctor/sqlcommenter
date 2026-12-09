@@ -3,6 +3,8 @@
 use axum::Router;
 use axum::body::Body;
 use axum::http::{Method, Request};
+use axum::middleware::from_fn;
+use axum::response::Response;
 use axum::routing::{get, post};
 use sqlcommenter_axum::{SqlCommenterLayer, carry, carry_fn};
 use sqlcommenter_core::with_request;
@@ -86,6 +88,54 @@ async fn the_fallback_sends_the_method_alone_never_the_path() {
         assert_eq!(sent, "/*func_name='f',method='GET'*/", "{uri}");
         assert!(!sent.contains("abc123") && !sent.contains("s3cret"));
     }
+}
+
+/// The comment a query sent from middleware would carry, returned in a response header.
+async fn session(request: axum::extract::Request, next: axum::middleware::Next) -> Response {
+    let sent = with_request(COMMENT).into_owned();
+    let mut response = next.run(request).await;
+    response
+        .headers_mut()
+        .insert("x-session", sent.parse().unwrap());
+    response
+}
+
+async fn session_and_handler(app: Router, uri: &str) -> (String, String) {
+    let response = app
+        .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let session = response.headers()["x-session"].to_str().unwrap().to_owned();
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    (session, String::from_utf8(body.to_vec()).unwrap())
+}
+
+#[tokio::test]
+async fn middleware_added_before_the_layer_sees_the_route_and_after_it_nothing() {
+    let routes = || {
+        Router::new()
+            .route("/users/{id}", get(comment))
+            .fallback(comment)
+    };
+    let inside = || routes().layer(from_fn(session)).layer(SqlCommenterLayer);
+    let outside = routes().layer(SqlCommenterLayer).layer(from_fn(session));
+    let users = "/*func_name='f',method='GET',route='%2Fusers%2F%7Bid%7D'*/";
+    assert_eq!(
+        session_and_handler(inside(), "/users/1").await,
+        (users.to_owned(), users.to_owned())
+    );
+    let unmatched = "/*func_name='f',method='GET'*/";
+    assert_eq!(
+        session_and_handler(inside(), "/reset-password/abc123?token=s3cret").await,
+        (unmatched.to_owned(), unmatched.to_owned())
+    );
+    // A layer added after `SqlCommenterLayer` wraps it, so it runs outside the request scope.
+    assert_eq!(
+        session_and_handler(outside, "/users/1").await,
+        (COMMENT.to_owned(), users.to_owned())
+    );
 }
 
 #[tokio::test]
