@@ -1,52 +1,15 @@
-import { after, describe, test } from "node:test";
+import { describe, test } from "node:test";
 import assert from "node:assert";
 import type { AddressInfo } from "node:net";
 import express4 from "express4";
 import express5 from "express5";
-import { sql } from "drizzle-orm";
-import { pgTable, serial, text } from "drizzle-orm/pg-core";
-import { drizzle } from "drizzle-orm/pglite";
-import { patchDrizzle } from "../src/index.js";
 import { sqlcommenterExpress } from "../src/express.js";
+import { requestTags, sent, setup, tag } from "./sql-log.js";
 
 // End to end: a real Express app (4 and 5), a patched drizzle on pglite, and the SQL text the
 // driver received. Express only sets `req.route` while a route's handlers run, so the middleware
 // can't read the route when it runs; these tests pin that queries still carry the matched
 // pattern, and that queries issued before a route matches carry no route at all.
-
-const items = pgTable("items", { id: serial("id").primaryKey(), name: text("name") });
-
-function tag(sql: string, key: string): string | undefined {
-  const match = sql.match(new RegExp(`${key}='([^']*)'`));
-  return match ? decodeURIComponent(match[1]) : undefined;
-}
-
-// One pglite for the whole file, closed at the end. A pglite per test, never closed, left a
-// WebAssembly instance per test for the GC to free, and Node 24.22 crashed doing it
-// (V8 "Check failed: jit_page_->allocations_.erase(addr) == 1").
-const logged: string[] = [];
-const db = patchDrizzle(
-  drizzle({ schema: { items }, logger: { logQuery: (query) => logged.push(query) } }),
-);
-const ready = db.$client.exec("CREATE TABLE items(id serial primary key, name text);");
-after(() => db.$client.close());
-
-// Tests in a file run one at a time, so each one starts from an empty log.
-async function setup() {
-  await ready;
-  logged.length = 0;
-  const query = (label: string) =>
-    db.select().from(items).where(sqlLabel(label)).then(() => undefined);
-  return { logged, query };
-}
-
-// Each query carries a distinct literal, so the test can find the SQL a given step sent.
-const sqlLabel = (label: string) => sql`${sql.raw(`'${label}'`)} = ${sql.raw(`'${label}'`)}`;
-const sent = (logged: string[], label: string) => {
-  const found = logged.find((q) => q.includes(`'${label}' = '${label}'`));
-  assert.ok(found, `expected the "${label}" query to run`);
-  return found;
-};
 
 type ExpressFactory = typeof express5;
 
@@ -137,10 +100,16 @@ for (const [name, express] of versions) {
       assert.strictEqual(tag(sent(logged, "handler"), "route"), "/items/:id");
     });
 
-    test("a request no route matches carries no route", async () => {
+    // A session lookup queries on every request, including one no route matches. Its URL is not
+    // a route pattern, makes a route per URL, and carries the query string, so none of it may be sent.
+    test("a request no route matches sends no route and nothing of its URL", async () => {
       const { logged, query } = await setup();
       const app = express();
       app.use(sqlcommenterExpress());
+      app.use(async (_req, _res, next) => {
+        await query("session");
+        next();
+      });
       app.get("/items/:id", (_req, res) => {
         res.json({ ok: true });
       });
@@ -149,10 +118,12 @@ for (const [name, express] of versions) {
         res.status(404).end();
       });
 
-      assert.deepStrictEqual(await serve(app, ["/nowhere/123"]), [404]);
-      const notFoundSql = sent(logged, "not-found");
-      assert.ok(!notFoundSql.includes("route="), `no route tag expected, got: ${notFoundSql}`);
-      assert.ok(!notFoundSql.includes("undefined"), "an unset field must not be sent as 'undefined'");
+      assert.deepStrictEqual(await serve(app, ["/reset-password/abc123?token=s3cret"]), [404]);
+      for (const label of ["session", "not-found"]) {
+        const sql = sent(logged, label);
+        assert.deepStrictEqual(requestTags(sql), { db_driver: "drizzle", method: "GET" });
+        assert.ok(!sql.includes("abc123") && !sql.includes("s3cret"), `the URL reached the SQL: ${sql}`);
+      }
     });
 
     test("concurrent requests keep their own route", async () => {

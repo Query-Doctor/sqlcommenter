@@ -1,61 +1,15 @@
-import { after, describe, test } from "node:test";
+import { describe, test } from "node:test";
 import assert from "node:assert";
 import type { AddressInfo } from "node:net";
 import express4 from "express4";
 import express5 from "express5";
-import { MikroORM, EntitySchema } from "@mikro-orm/core";
-import { BetterSqliteDriver } from "@mikro-orm/better-sqlite";
-import { patchMikroORM } from "../src/index.js";
 import { sqlcommenterExpress } from "../src/express.js";
+import { requestTags, sent, setup, tag } from "./sql-log.js";
 
 // End to end: a real Express app (4 and 5), a patched MikroORM on in-memory SQLite, and the SQL text the
 // driver received. Express only sets `req.route` while a route's handlers run, so the middleware
 // can't read the route when it runs; these tests pin that queries still carry the matched
 // pattern, and that queries issued before a route matches carry no route at all.
-
-function tag(sql: string, key: string): string | undefined {
-  const match = sql.match(new RegExp(`${key}='([^']*)'`));
-  return match ? decodeURIComponent(match[1]) : undefined;
-}
-
-const ItemSchema = new EntitySchema({
-  name: "Item",
-  tableName: "items",
-  properties: { id: { type: "number", primary: true } },
-});
-
-// Every instance a test opens is closed at the end, or its open handles keep the run alive.
-const closers: (() => Promise<unknown>)[] = [];
-after(() => Promise.all(closers.map((close) => close())));
-
-async function setup() {
-  const orm = patchMikroORM(
-    await MikroORM.init({
-      driver: BetterSqliteDriver,
-      dbName: ":memory:",
-      entities: [ItemSchema],
-      allowGlobalContext: true,
-    }),
-  );
-  const logged: string[] = [];
-  const onQuery = orm.config.get("onQuery");
-  orm.config.set("onQuery", (sql: string, params: readonly unknown[]) => {
-    const result = onQuery(sql, params);
-    logged.push(result);
-    return result;
-  });
-  const query = (label: string) =>
-    orm.em.fork().execute(`SELECT '${label}' = '${label}' AS ok`).then(() => undefined);
-  closers.push(() => orm.close());
-  return { logged, query };
-}
-
-// Each query carries a distinct literal, so the test can find the SQL a given step sent.
-const sent = (logged: string[], label: string) => {
-  const found = logged.find((q) => q.includes(`'${label}' = '${label}'`));
-  assert.ok(found, `expected the "${label}" query to run`);
-  return found;
-};
 
 type ExpressFactory = typeof express5;
 
@@ -146,10 +100,16 @@ for (const [name, express] of versions) {
       assert.strictEqual(tag(sent(logged, "handler"), "route"), "/items/:id");
     });
 
-    test("a request no route matches carries no route", async () => {
+    // A session lookup queries on every request, including one no route matches. Its URL is not
+    // a route pattern, makes a route per URL, and carries the query string, so none of it may be sent.
+    test("a request no route matches sends no route and nothing of its URL", async () => {
       const { logged, query } = await setup();
       const app = express();
       app.use(sqlcommenterExpress());
+      app.use(async (_req, _res, next) => {
+        await query("session");
+        next();
+      });
       app.get("/items/:id", (_req, res) => {
         res.json({ ok: true });
       });
@@ -158,10 +118,12 @@ for (const [name, express] of versions) {
         res.status(404).end();
       });
 
-      assert.deepStrictEqual(await serve(app, ["/nowhere/123"]), [404]);
-      const notFoundSql = sent(logged, "not-found");
-      assert.ok(!notFoundSql.includes("route="), `no route tag expected, got: ${notFoundSql}`);
-      assert.ok(!notFoundSql.includes("undefined"), "an unset field must not be sent as 'undefined'");
+      assert.deepStrictEqual(await serve(app, ["/reset-password/abc123?token=s3cret"]), [404]);
+      for (const label of ["session", "not-found"]) {
+        const sql = sent(logged, label);
+        assert.deepStrictEqual(requestTags(sql), { db_driver: "mikroorm", method: "GET" });
+        assert.ok(!sql.includes("abc123") && !sql.includes("s3cret"), `the URL reached the SQL: ${sql}`);
+      }
     });
 
     test("concurrent requests keep their own route", async () => {
