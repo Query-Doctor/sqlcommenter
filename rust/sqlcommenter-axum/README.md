@@ -35,5 +35,6 @@ tokio::task::spawn_blocking(sqlcommenter_axum::carry_fn(move || { /* … */ }));
 
 ## Known limits
 
-- Add it with `Router::layer`. A layer wrapped around the whole router runs before routing, sees no `MatchedPath`, and sends `method` alone. The fallback also sends `method` alone.
+- Add it with `Router::layer`, after the routes and the other layers. A layer wrapped around the whole router runs before routing, sees no `MatchedPath`, and sends `method` alone. A layer added after it runs outside the request, so its queries carry neither key.
+- A request no route matches reaches the fallback with `method` alone, never its path.
 - Each route a call site is reached from is a separate statement text, so drivers that cache prepared statements by text hold one per route.
