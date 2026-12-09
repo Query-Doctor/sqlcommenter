@@ -60,7 +60,7 @@ http.ListenAndServe(addr, route.Middleware(mux)(mux))
 SELECT name FROM users WHERE id = $1/*db_driver='database%2Fsql',file='handlers%2Fusers.go%3A42',func_name='handlers.showUser',method='GET',route='%2Fusers%2F%7Bid%7D'*/
 ```
 
-`route.Middleware(mux)` can also wrap middleware that ends in `mux`, such as `auth(mux)`, so that the statements that middleware sends carry the route too.
+`route.Middleware(mux)` can also wrap middleware that ends in `mux`, such as `auth(mux)`, so that the statements that middleware sends carry the route too. Middleware that changes the path goes outside it, as in `http.StripPrefix("/v1", route.Middleware(mux)(mux))`: the pattern is looked up before the request reaches the middleware it wraps. On chi, for the same reason, register middleware that changes the routing path, such as `middleware.StripSlashes`, before `chiroute.Middleware`. In the other order, the route is the pattern the unchanged path matches.
 
 Each router module has its own `go.mod`, so this module depends on no router. Any other router can call `route.NewContext(ctx, pattern, method)`.
 

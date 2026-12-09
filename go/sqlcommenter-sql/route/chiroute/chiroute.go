@@ -21,7 +21,9 @@ import (
 // The pattern is found up front with the router's own lookup, because chi
 // completes RoutePattern only while routing, after middleware on the root
 // router has started, and recycles the route context once the request ends.
-// A request that matches no route gets neither key.
+// Register middleware that changes the routing path, such as
+// middleware.StripSlashes, before this one. A request that matches no route
+// gets neither key.
 func Middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if rctx := chi.RouteContext(r.Context()); rctx != nil && rctx.Routes != nil {
