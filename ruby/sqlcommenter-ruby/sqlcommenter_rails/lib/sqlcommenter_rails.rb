@@ -4,6 +4,7 @@ require_relative "sqlcommenter_rails/version"
 require_relative "sqlcommenter_rails/async_select"
 require_relative "sqlcommenter_rails/caller_finder"
 require_relative "sqlcommenter_rails/comment"
+require_relative "sqlcommenter_rails/engine_mount"
 require_relative "sqlcommenter_rails/request_tags"
 require_relative "sqlcommenter_rails/transformer"
 

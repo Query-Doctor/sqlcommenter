@@ -87,7 +87,10 @@ request.
 An error page that `config.exceptions_app` renders through the routes carries its own route, such
 as `/404(.:format)`, also after an action raised.
 
-In a mounted engine the route is the engine's own pattern, without the path it is mounted at.
+In a mounted engine the route starts with the pattern the engine is mounted at:
+`/blog/posts/:id(.:format)` for `/blog/posts/2` with the engine mounted at `/blog`, where
+`bin/rails routes` lists `/posts/:id(.:format)` under the engine. The engine's router replaces the
+route that mounted it, so the gem prepends `Rails::Engine#call` to keep the mount's pattern.
 
 Prepared statements stay on. Every request that matches one route sends the same four values, so
 a call site sends one statement text per route and prepares it once on each connection. Before a
