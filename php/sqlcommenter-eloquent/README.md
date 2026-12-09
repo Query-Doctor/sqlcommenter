@@ -29,14 +29,18 @@ one reads the other.
   closure was bound to another class.
 - `route`: the pattern of the route handling the request, as Laravel declares it, with a
   leading `/`: `/users/{user}`, never `/users/42`.
-- `method`: the request's HTTP method.
+- `method`: the request's HTTP method, when it is one HTTP defines: `GET`, `HEAD`, `POST`,
+  `PUT`, `PATCH`, `DELETE`, `OPTIONS`, `CONNECT` or `TRACE`. Until a route has matched, the
+  method is any word in capitals from the request line or a `_method` field, so another word is
+  left out.
 - `db_driver`: always `eloquent`.
 
-`route` and `method` are read from the request the router matched when the statement is sent.
-A statement sent outside a matched route carries neither: an artisan command, a queue worker,
-a request no route matched, or a script using `illuminate/database` alone. Laravel keeps the last request after
-handling it, so in a feature test a statement sent after `$this->get(...)` still names that
-request's route.
+`route` and `method` are read when the statement is sent. A statement sent before the router
+has matched a route, such as from global middleware, carries `method` alone, and so does every
+statement of a request no route matched. A statement sent outside a request carries neither: an
+artisan command, a queue worker, or a script using `illuminate/database` alone. Laravel keeps
+the last request after handling it, so in a feature test a statement sent after `$this->get(...)`
+still names that request's route.
 
 A lazy load is tagged with the line that touched the relation, so an N+1 names the loop that
 causes it. A statement that already ends in a comment is sent unchanged, and a trailing `;` stays

@@ -2,6 +2,9 @@
 
 namespace QueryDoctor\SqlCommenter\Eloquent\Tests\EndToEnd;
 
+use Closure;
+use Illuminate\Contracts\Http\Kernel;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Orchestra\Testbench\TestCase;
@@ -35,6 +38,8 @@ final class LaravelRequestTest extends TestCase
             DB::table('sqlc_route_purchase')->insert(['id' => 1, 'buyer' => 'a']);
             self::$tablesCreated = true;
         }
+        // Global middleware runs before the router matches a route.
+        $this->app->make(Kernel::class)->pushMiddleware(EarlyLookup::class);
         self::resetStatements();
     }
 
@@ -85,6 +90,28 @@ final class LaravelRequestTest extends TestCase
         return $tags;
     }
 
+    /** The statement Postgres stored for EarlyLookup, which runs on every request. */
+    private static function earlySql(): string
+    {
+        $rows = DB::select(
+            "SELECT query FROM pg_stat_statements WHERE query LIKE 'select count(*) as %from \"sqlc_route_purchase\"%'",
+        );
+        self::assertCount(1, $rows, json_encode($rows));
+        fwrite(STDERR, "\nstored: {$rows[0]->query}\n");
+        return $rows[0]->query;
+    }
+
+    /** The early statement's tags, with its call site checked and left out. */
+    private static function earlyTags(): array
+    {
+        $tags = self::readTags(self::earlySql());
+        $line = (new ReflectionMethod(EarlyLookup::class, 'handle'))->getStartLine() + 2;
+        self::assertSame([__FILE__, $line], self::callSite($tags['file']));
+        self::assertSame('EarlyLookup.handle', $tags['func_name']);
+        unset($tags['file'], $tags['func_name']);
+        return $tags;
+    }
+
     public function testAQueryFromARouteHandlerNamesTheRoutePatternAndMethod(): void
     {
         $this->get('/purchases/1')->assertOk()->assertSee('a');
@@ -92,6 +119,44 @@ final class LaravelRequestTest extends TestCase
         $tags = self::lookupTags();
         $this->assertSame('/purchases/{purchase}', $tags['route']);
         $this->assertSame('GET', $tags['method']);
+    }
+
+    public function testAGlobalMiddlewareNamesTheMethodAlone(): void
+    {
+        $this->get('/purchases/1')->assertOk();
+
+        $this->assertSame(['db_driver' => 'eloquent', 'method' => 'GET'], self::earlyTags());
+        $this->assertSame('/purchases/{purchase}', self::lookupTags()['route']);
+    }
+
+    public function testARequestNoRouteMatchedSendsNothingOfItsUrl(): void
+    {
+        $this->get('/reset-password/abc123?token=s3cret')->assertNotFound();
+
+        $sql = self::earlySql();
+        $this->assertStringNotContainsString('abc123', $sql);
+        $this->assertStringNotContainsString('s3cret', $sql);
+        $this->assertSame(['db_driver' => 'eloquent', 'method' => 'GET'], self::earlyTags());
+
+        // Once the kernel has terminated the request, a statement names nothing of it.
+        PurchaseLookup::buyer(1);
+        $tags = self::lookupTags();
+        $this->assertArrayNotHasKey('route', $tags);
+        $this->assertArrayNotHasKey('method', $tags);
+    }
+
+    public function testAMethodFieldThatIsNoHttpMethodIsLeftOut(): void
+    {
+        $this->post('/reset-password/abc123?_method=SECRET')->assertNotFound();
+
+        $this->assertSame(['db_driver' => 'eloquent'], self::earlyTags());
+    }
+
+    public function testAMethodFieldLaravelRejectsDoesNotStopAStatementSentBeforeRouting(): void
+    {
+        $this->post('/buyers/a/purchases/1?_method=no-such')->assertBadRequest();
+
+        $this->assertSame(['db_driver' => 'eloquent'], self::earlyTags());
     }
 
     public function testOneCallSiteReachedFromTwoRoutesNamesEachRoute(): void
@@ -139,6 +204,15 @@ final class PurchaseLookup
     public static function buyer(int $purchase): string
     {
         return DB::table('sqlc_route_purchase')->where('id', $purchase)->value('buyer');
+    }
+}
+
+final class EarlyLookup
+{
+    public function handle(Request $request, Closure $next): mixed
+    {
+        DB::table('sqlc_route_purchase')->count();
+        return $next($request);
     }
 }
 
