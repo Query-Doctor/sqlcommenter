@@ -7,10 +7,11 @@ internal static class Comments
 {
     private const string Hex = "0123456789ABCDEF";
 
+    /// <summary>An empty value is left out: <c>key=''</c> tells a reader nothing.</summary>
     public static string Serialize(IReadOnlyCollection<KeyValuePair<string, string>> tags)
     {
-        if (tags.Count == 0) return "";
-        var pairs = tags.Select(tag => $"{Encode(tag.Key)}='{Encode(tag.Value)}'").ToList();
+        var pairs = tags.Where(tag => tag.Value.Length > 0).Select(tag => $"{Encode(tag.Key)}='{Encode(tag.Value)}'").ToList();
+        if (pairs.Count == 0) return "";
         pairs.Sort(StringComparer.Ordinal);
         return "/*" + string.Join(",", pairs) + "*/";
     }

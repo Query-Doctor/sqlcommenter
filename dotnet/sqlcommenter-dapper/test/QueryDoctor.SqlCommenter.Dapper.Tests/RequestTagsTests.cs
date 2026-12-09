@@ -47,6 +47,22 @@ public class RequestTagsTests
             comment);
     }
 
+    /// <summary>
+    /// An HttpContext made outside a server, as code that renders a view from a job does, has an
+    /// empty method until something sets it.
+    /// </summary>
+    [Fact]
+    public void AnEmptyMethodIsLeftOut()
+    {
+        var accessor = new HttpContextAccessor();
+        accessor.HttpContext = new DefaultHttpContext();
+        string comment;
+        try { comment = SqlCommenterConnection.Tag(); }
+        finally { accessor.HttpContext = null; }
+
+        Assert.Matches(@"^/\*db_driver='dapper',file='[^']+',func_name='RequestTagsTests.AnEmptyMethodIsLeftOut'\*/$", comment);
+    }
+
     [Fact]
     public void AStatementOutsideARequestCarriesNoRequestKeys()
     {

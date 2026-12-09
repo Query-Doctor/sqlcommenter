@@ -82,7 +82,8 @@ select * from orders where id = $1/*db_driver='dapper',file='%2Fsrc%2Fapp%2FOrde
   route: `/api/orders/{id}`, like `/orders/{id}` from a minimal API and the routes every other
   integration in this repository sends. Before routing has matched an endpoint, as in middleware
   that runs ahead of it, there is no `route`.
-- `method` is `HttpContext.Request.Method`.
+- `method` is `HttpContext.Request.Method`. An empty one, as on an `HttpContext` made outside a
+  server, is left out.
 - The keys are read when the command is created, like the call site. A call site reached from two
   routes sends two SQL texts, one per route.
 
