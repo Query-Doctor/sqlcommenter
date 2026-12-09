@@ -69,10 +69,23 @@ async fn a_nested_router_gives_the_full_pattern() {
 
 #[tokio::test]
 async fn the_fallback_sends_the_method_alone_never_the_path() {
-    assert_eq!(
-        send(app(), Method::GET, "/nowhere/42").await,
-        "/*func_name='f',method='GET'*/"
-    );
+    const UNMATCHED: &str = "/reset-password/abc123?token=s3cret";
+    let nested_fallback = Router::new()
+        .nest(
+            "/api",
+            Router::new()
+                .route("/orders/{id}", get(comment))
+                .fallback(comment),
+        )
+        .layer(SqlCommenterLayer);
+    for (app, uri) in [
+        (app(), UNMATCHED.to_owned()),
+        (nested_fallback, format!("/api{UNMATCHED}")),
+    ] {
+        let sent = send(app, Method::GET, &uri).await;
+        assert_eq!(sent, "/*func_name='f',method='GET'*/", "{uri}");
+        assert!(!sent.contains("abc123") && !sent.contains("s3cret"));
+    }
 }
 
 #[tokio::test]
