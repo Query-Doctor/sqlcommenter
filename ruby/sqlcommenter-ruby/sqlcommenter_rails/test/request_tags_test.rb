@@ -3,7 +3,12 @@
 require_relative "test_helper"
 
 class RequestTagsTest < Minitest::Test
-  FakeRequest = Struct.new(:route_uri_pattern, :request_method)
+  # Rails 7.2 and 8.0's request, which records only the matched route's pattern.
+  FakeRequest = Struct.new(:route_uri_pattern, :request_method) do
+    def env
+      { "action_dispatch.route_uri_pattern" => route_uri_pattern }
+    end
+  end
   FakeController = Struct.new(:controller_name, :action_name, :request)
 
   def tags(context, env = nil)

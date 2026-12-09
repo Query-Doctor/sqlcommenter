@@ -46,8 +46,17 @@ module SqlcommenterRails
         # After a `_method` override. A HEAD request stays HEAD, though the GET route serves it.
         "method" => request&.request_method,
         # The matched route's pattern, `/posts/:id(.:format)`; nil when no route matched.
-        "route" => request&.route_uri_pattern,
+        "route" => request && matched_pattern(request.env),
       }
+    end
+
+    # The pattern of the route a router matched last for `env`. Rails 8.1 records the route and
+    # computes route_uri_pattern from it on first read, then keeps that pattern for the rest of the
+    # request: an error page that config.exceptions_app renders after an action raised would get
+    # the action's route. Rails 7.2 and 8.0 record only the pattern, and replace it on each match.
+    def matched_pattern(env)
+      route = env["action_dispatch.route"]
+      route ? route.path.spec.to_s : env["action_dispatch.route_uri_pattern"]
     end
 
     # Read when the statement is sent, so after Rack::MethodOverride has run, as a controller's
