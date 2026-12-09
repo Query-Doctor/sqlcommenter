@@ -1,5 +1,6 @@
 import { describe, test } from "node:test";
 import assert from "node:assert";
+import fastify40 from "fastify4-0";
 import fastify4 from "fastify4";
 import fastify5 from "fastify";
 import { sqlcommenterFastify } from "../src/fastify.js";
@@ -9,7 +10,9 @@ import { requestTags, sent, setup } from "./sql-log.js";
 
 type FastifyFactory = typeof fastify5;
 
+// 4.0.0 is the oldest version the package supports; it predates `request.routeOptions` (4.10).
 const versions: [string, FastifyFactory][] = [
+  ["fastify 4.0.0", fastify40 as unknown as FastifyFactory],
   ["fastify 4", fastify4 as unknown as FastifyFactory],
   ["fastify 5", fastify5],
 ];
