@@ -10,10 +10,12 @@ import io.opentelemetry.api.trace.SpanContext;
 import io.opentelemetry.api.trace.TraceFlags;
 import io.opentelemetry.api.trace.TraceState;
 import io.opentelemetry.context.Scope;
+import jakarta.servlet.http.MappingMatch;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpServletMapping;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.method.HandlerMethod;
@@ -66,6 +68,40 @@ class SqlCommenterHandlerInterceptorTest {
             "method", "GET",
             "route", "/orders/{id}"),
         recorded());
+  }
+
+  @Test
+  void theRouteStartsWithTheContextPath() throws Exception {
+    request.setContextPath("/shop");
+    request.setAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE, "/orders/{id}");
+
+    preHandle(new SqlCommenterHandlerInterceptor(), show());
+
+    assertEquals("/shop/orders/{id}", recorded().get("route"));
+  }
+
+  @Test
+  void theRouteStartsWithTheServletPathOfAServletMappedUnderAPath() throws Exception {
+    request.setContextPath("/shop");
+    request.setServletPath("/mvc");
+    request.setHttpServletMapping(new MockHttpServletMapping("orders/42", "/mvc/*", "dispatcher", MappingMatch.PATH));
+    request.setAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE, "/orders/{id}");
+
+    preHandle(new SqlCommenterHandlerInterceptor(), show());
+
+    assertEquals("/shop/mvc/orders/{id}", recorded().get("route"));
+  }
+
+  // Mapped at `/`, the servlet path is the whole request path, which must never reach the route.
+  @Test
+  void theRouteLeavesOutTheServletPathOfTheDefaultServlet() throws Exception {
+    request.setServletPath("/orders/42");
+    request.setHttpServletMapping(new MockHttpServletMapping("", "/", "dispatcher", MappingMatch.DEFAULT));
+    request.setAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE, "/orders/{id}");
+
+    preHandle(new SqlCommenterHandlerInterceptor(), show());
+
+    assertEquals("/orders/{id}", recorded().get("route"));
   }
 
   @Test
