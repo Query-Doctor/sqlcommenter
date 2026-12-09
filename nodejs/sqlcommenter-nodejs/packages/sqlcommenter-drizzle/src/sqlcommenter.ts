@@ -15,20 +15,15 @@ function serializeValue(value: unknown): string {
   return final;
 }
 
-function isEmpty(tags: Tag[]): boolean {
-  return tags.length === 0;
-}
-
 function sort(kvPairs: string[]): string[] {
   return kvPairs.sort((a, b) => a.localeCompare(b));
 }
 
 export function serializeTags(tags: Tag[]): string {
-  if (isEmpty(tags)) {
-    return "";
-  }
   const parts: string[] = [];
   for (const [k, v] of tags) {
+    // An empty value names nothing, so it is left out rather than sent as ''.
+    if (v === "") continue;
     try {
       const key = serializeKey(k);
       const value = serializeValue(v);
@@ -37,6 +32,9 @@ export function serializeTags(tags: Tag[]): string {
       // ignore errors in serialization and skip p[air]
       console.error("Error encoding key", e);
     }
+  }
+  if (parts.length === 0) {
+    return "";
   }
   const sorted = sort(parts);
   const concatenated = sorted.join(",");
