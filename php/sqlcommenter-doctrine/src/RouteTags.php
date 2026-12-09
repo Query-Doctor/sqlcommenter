@@ -3,6 +3,8 @@
 namespace QueryDoctor\SqlCommenter\Doctrine;
 
 use Psr\Cache\CacheItemPoolInterface;
+use Symfony\Component\HttpFoundation\Exception\SuspiciousOperationException;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Symfony\Component\Routing\RouterInterface;
 
@@ -33,13 +35,36 @@ final class RouteTags
     {
         // The main request, not a sub-request: `route` names the URL the client asked for.
         $request = $this->requestStack->getMainRequest();
-        $name = $request?->attributes->get('_route');
-        $path = is_string($name) ? ($this->paths()[$name] ?? null) : null;
-        if ($path === null) {
+        if ($request === null) {
             return [];
         }
-        $method = $request->getMethod();
-        return in_array($method, self::METHODS, true) ? ['method' => $method, 'route' => $path] : ['route' => $path];
+        // A listener that runs before the router, and a request no route matched, have no `_route`.
+        $name = $request->attributes->get('_route');
+        $path = is_string($name) ? ($this->paths()[$name] ?? null) : null;
+        $tags = [];
+        // The router has read the method of a request it matched. Reading it first would keep the
+        // method Symfony falls back to when it rejects an override, and the router would then
+        // answer 405 instead of 400, so a request it has not matched is read from a copy.
+        $method = self::method($path === null ? clone $request : $request);
+        if ($method !== null) {
+            $tags['method'] = $method;
+        }
+        if ($path !== null) {
+            $tags['route'] = $path;
+        }
+        return $tags;
+    }
+
+    private static function method(Request $request): ?string
+    {
+        try {
+            $method = $request->getMethod();
+        } catch (SuspiciousOperationException) {
+            // An override such as `X-HTTP-Method-Override: no-such`, which the router answers
+            // with a 400. A statement sent before then would fail instead of going out.
+            return null;
+        }
+        return in_array($method, self::METHODS, true) ? $method : null;
     }
 
     /**

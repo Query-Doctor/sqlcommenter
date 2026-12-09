@@ -82,9 +82,11 @@ $entityManager = new EntityManager($connection, $ormConfig);
 `route` and `method` come from the main request on the request stack, so a sub-request (a
 fragment, a forward) names the URL the client asked for. Symfony stores the matched route's name
 on the request in `_route`; the middleware looks its pattern up in the router's route collection.
-A statement sent when no request is being handled carries neither: a console command, a
-Messenger worker, a `kernel.terminate` listener, or plain Doctrine without Symfony. Neither does
-one sent during a request no route matched.
+A statement sent before the router has matched a route, such as from a `kernel.request`
+listener with a priority above the router's 32, carries `method` alone, and so does every
+statement of a request no route matched. A statement sent when no request is being handled
+carries neither: a console command, a Messenger worker, a `kernel.terminate` listener, or plain
+Doctrine without Symfony.
 
 A lazy load is tagged with the line that touched the association, so an N+1 names the loop that
 causes it. With lazy ghosts (ORM 3, or ORM 2 with them enabled) and PHP 8.4's native lazy
