@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "query-doctor-sqlcommenter"
-version = "3.0.0"
+version = "3.0.1"
 description = "Augment SQL statements with meta information about frameworks and the running environment."
 readme = "README.md"
 # The source files carry the Apache 2.0 header, as does the repository's LICENSE.
