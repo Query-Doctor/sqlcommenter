@@ -100,7 +100,8 @@ their own, and Query Doctor reads only the last comment. When an app has them on
 its tags to Rails' list instead, so `application`, `controller`, `action` and the rest share one
 comment with `file`. Of the request keys, it adds only those the app's list lacks, so a key Rails
 already sends, such as its own `controller`, is not sent twice. Rails then encodes the values, escaping `!`, `'`, `(`, `)` and `*` as well;
-they decode to the same text. Rails also turns prepared statements off whenever query log tags
+they decode to the same text. A tag whose value is empty is left out, as Rails leaves out one
+whose value is nil; Rails alone would send it as `key=''`. Rails also turns prepared statements off whenever query log tags
 are on; that comes with Rails' tags, not with this gem.
 
 With query log tags on, the gem raises at boot unless:

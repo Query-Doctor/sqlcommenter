@@ -17,8 +17,13 @@ class CommentTest < Minitest::Test
     assert_equal "/*db_driver='activerecord',func_name='Report.titles'*/", comment
   end
 
+  def test_leaves_out_empty_values
+    assert_equal "/*db_driver='activerecord'*/", SqlcommenterRails::Comment.serialize("db_driver" => "activerecord", "func_name" => "", "route" => nil)
+  end
+
   def test_no_tags_make_no_comment
     assert_equal "", SqlcommenterRails::Comment.serialize("file" => nil)
+    assert_equal "", SqlcommenterRails::Comment.serialize("file" => "")
   end
 end
 
@@ -72,6 +77,26 @@ class QueryLogsTransformerTest < Minitest::Test
 
   def test_leaves_a_statement_that_already_ends_in_a_comment_unchanged
     assert_equal "SELECT 1 /* mine */", transform("SELECT 1 /* mine */")
+  end
+
+  # Rails leaves out a tag whose value is nil, and sends one whose value is "" as `key=''`.
+  class EmptyTags
+    def self.call(sql, _connection)
+      "#{sql} /*application='Shop',team='',tenant=''*/"
+    end
+  end
+
+  class OnlyEmptyTags
+    def self.call(sql, _connection)
+      "#{sql} /*team=''*/"
+    end
+  end
+
+  def test_leaves_out_a_tag_rails_sends_empty
+    transformer = SqlcommenterRails::Transformer.new(TransformerTest::FixedFinder.new, query_logs: EmptyTags)
+    assert_equal "SELECT 1 /*application='Shop'*/;", transformer.call("SELECT 1;", nil)
+    transformer = SqlcommenterRails::Transformer.new(TransformerTest::FixedFinder.new, query_logs: OnlyEmptyTags)
+    assert_equal "SELECT 1;", transformer.call("SELECT 1;", nil)
   end
 
   def test_the_caller_is_cleared_after_the_statement
