@@ -119,6 +119,14 @@ class RoutingTests(TransactionTestCase):
         assert tags["method"] == "GET"
         assert not {"route", "controller"} & set(tags), tags
 
+    def test_a_route_through_an_include_carries_its_prefix_and_namespace(self):
+        status, by_label = self.get("/api/v2/things/5/")
+        assert status == 200
+        _, tags = by_label["in_view"]
+        assert (tags["route"], tags["controller"], tags["method"]) == (
+            "/api/<str:version>/things/<int:pk>/", "v:thing", "GET",
+        )
+
     def test_an_unmatched_request_sends_no_route_and_nothing_of_its_url(self):
         status, by_label = self.get("/reset-password/abc123?token=s3cret")
         assert status == 404

@@ -62,6 +62,10 @@ SELECT "catalog_author"."id", "catalog_author"."name" FROM "catalog_author" WHER
   Python 3.11. A lambda, comprehension or generator expression is named after the function that
   holds it, so a query in a `transaction.on_commit` lambda names the function that registered it.
   Omitted at module level, and in a lambda or comprehension before Python 3.11.
+- `route` is the pattern from the site root, with the prefix of every `include()` in front, such
+  as `/api/<str:version>/things/<int:pk>/`; `controller` is the view name with its namespace,
+  such as `v:thing`. A query sent before Django resolves the URL, from a middleware, and every
+  query of a request no URL matches carry `method` and no `controller` or `route`.
 - Outside a request (management commands, Celery tasks, scripts that call `django.setup()`) the
   query carries `file`, `func_name` and `framework`, but no `controller`, `route` or `method`.
 - The async ORM (`await Book.objects.aget(...)`) names the line that awaited it, as do
@@ -78,7 +82,10 @@ If you want the OpenTelemetry attributes included, you must set the
 
 Flask 3. Nothing to register: inside a Flask request, the psycopg2 and psycopg cursors add
 `framework`, the view's endpoint as `controller`, its URL rule as `route`, and the HTTP
-`method`.
+`method`. The URL rule has the `url_prefix` of its blueprints in front, such as
+`/api/v1/things/<int:thing_id>`. Flask matches the URL before `before_request` runs, so the
+queries there carry the route; a request no rule matches carries `method` and no `controller` or
+`route`.
 
 ### FastAPI
 
