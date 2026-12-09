@@ -378,3 +378,68 @@ def test_a_fastapi_request_no_route_matches_sends_its_method_and_nothing_of_its_
         "func_name": qualname(load_session),
         "method": "GET",
     }
+
+
+@needs_pg
+def test_a_flask_before_request_hook_sends_the_route_flask_matched_before_it_ran():
+    flask = pytest.importorskip("flask")
+    from importlib.metadata import version
+
+    engine = instrument(sa.create_engine(f"postgresql+psycopg://{PG}"))
+    marker = f"m_{uuid.uuid4().hex}"
+    app = flask.Flask(__name__)
+
+    # Flask matches the URL when it pushes the request context, before any before_request hook.
+    @app.before_request
+    def load_session():
+        with engine.connect() as conn:
+            conn.execute(sa.text(f"SELECT 1 AS {marker}"))  # site: flask-before-request
+
+    @app.get("/orders/<int:order_id>")
+    def show_order(order_id):
+        return "ok"
+
+    assert app.test_client().get("/orders/7?token=s3cret").text == "ok"
+    text = stored_text(marker)
+    assert "s3cret" not in text
+    assert read_tags(text) == {
+        "controller": "show_order",
+        "db_driver": "sqlalchemy",
+        "file": site(HERE, "flask-before-request", "conn.execute"),
+        "framework": f"flask:{version('flask')}",
+        "func_name": qualname(load_session),
+        "method": "GET",
+        "route": "/orders/<int:order_id>",
+    }
+
+
+@needs_pg
+def test_a_fastapi_middleware_added_after_the_sqlcommenter_one_sends_no_request_keys():
+    # Starlette runs the middleware added last first, so this one runs outside SQLCommenterMiddleware.
+    pytest.importorskip("fastapi")
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from query_doctor_sqlcommenter.fastapi import SQLCommenterMiddleware
+
+    engine = instrument(sa.create_engine(f"postgresql+psycopg://{PG}"))
+    marker = f"m_{uuid.uuid4().hex}"
+    app = FastAPI()
+    app.add_middleware(SQLCommenterMiddleware)
+
+    @app.middleware("http")
+    async def load_session(request, call_next):
+        with engine.connect() as conn:
+            conn.execute(sa.text(f"SELECT 1 AS {marker}"))  # site: fastapi-outer-middleware
+        return await call_next(request)
+
+    @app.get("/orders/{order_id}")
+    def show_order(order_id: int):
+        return "ok"
+
+    with TestClient(app) as client:
+        assert client.get("/orders/7").json() == "ok"
+    assert read_tags(stored_text(marker)) == {
+        "db_driver": "sqlalchemy",
+        "file": site(HERE, "fastapi-outer-middleware", "conn.execute"),
+        "func_name": qualname(load_session),
+    }

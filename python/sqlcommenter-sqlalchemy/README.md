@@ -51,6 +51,11 @@ app = FastAPI()
 app.add_middleware(SQLCommenterMiddleware)
 ```
 
+Add `SQLCommenterMiddleware` after your other middleware. Starlette runs the middleware added
+last first, so a middleware added after it, such as a session lookup, runs before the request
+keys are set, and its statements carry none. A Flask `before_request` hook gets the route:
+Flask matches the URL before the hooks run.
+
 ## Drivers
 
 Tested against Postgres with psycopg2, psycopg 3 and asyncpg. The hook is SQLAlchemy's
