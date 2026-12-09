@@ -6,4 +6,11 @@ Rails.application.routes.draw do
   # A second route to the same action, so one call site is reached from two routes.
   get "/authors/:author_id/posts/:id", to: "posts#show"
   get "/authors/:author_id/titles", to: "posts#titles"
+
+  namespace :admin do
+    get "/posts/:id", to: "posts#show"
+  end
+  scope "/:locale", constraints: { locale: /en|fr/ } do
+    get "/posts/:id", to: "posts#show"
+  end
 end
