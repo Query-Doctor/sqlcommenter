@@ -64,6 +64,24 @@ public class RequestTagsTests
         Assert.Equal("SELECT 1 /*db_driver='efcore',method='GET',route='%2Fcustomers%2F%7Bid%7D'*/", sql);
     }
 
+    /// <summary>
+    /// An HttpContext made outside a server, as code that renders a view from a job does, has an
+    /// empty method until something sets it.
+    /// </summary>
+    [Fact]
+    public void EmptyValuesFromTheRequestOrSetContextAreLeftOut()
+    {
+        var sql = InRequest(new DefaultHttpContext(), () =>
+        {
+            using (QueryTaggingContext.SetContext(action: "", controller: null))
+            {
+                return Execute(new SqlCommenterOptions { EnableStackInspection = false, IncludeFrameworkVersion = false });
+            }
+        });
+
+        Assert.Matches(@"^SELECT 1 /\*db_driver='efcore',file='[^']+',func_name='RequestTagsTests\.[^']+'\*/$", sql);
+    }
+
     [Fact]
     public void AStatementOutsideARequestCarriesNoRequestKeys()
     {
