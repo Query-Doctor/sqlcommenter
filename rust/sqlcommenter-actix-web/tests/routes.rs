@@ -1,11 +1,14 @@
 //! Real actix-web apps, with handlers that return the comment a query would carry.
 
-use actix_web::dev::{Service, ServiceResponse};
+use actix_web::body::MessageBody;
+use actix_web::dev::{Service, ServiceRequest, ServiceResponse};
 use actix_web::http::Method;
-use actix_web::test::{TestRequest, call_and_read_body, init_service};
+use actix_web::middleware::{Next, from_fn};
+use actix_web::test::{TestRequest, call_and_read_body, call_service, init_service, read_body};
 use actix_web::{App, guard, web};
 use sqlcommenter_actix_web::{SqlCommenter, carry, carry_fn};
 use sqlcommenter_core::with_request;
+use std::sync::Mutex;
 
 const COMMENT: &str = "/*func_name='f'*/";
 
@@ -48,10 +51,63 @@ async fn a_handler_sees_the_route_pattern_and_method() {
         send(&app, Method::GET, "/api/orders/9").await,
         "/*func_name='f',method='GET',route='%2Fapi%2Forders%2F%7Bid%7D'*/"
     );
-    assert_eq!(
-        send(&app, Method::GET, "/nowhere/42").await,
-        "/*func_name='f',method='GET'*/"
-    );
+}
+
+/// The comments queries sent from [`session`] would carry, one per request.
+type Seen = web::Data<Mutex<Vec<String>>>;
+
+/// Middleware standing in for a session lookup: records the comment its query would carry.
+async fn session(
+    request: ServiceRequest,
+    next: Next<impl MessageBody + 'static>,
+) -> Result<ServiceResponse, actix_web::Error> {
+    let seen = request.app_data::<Seen>().unwrap().clone();
+    seen.lock()
+        .unwrap()
+        .push(with_request(COMMENT).into_owned());
+    next.call(request)
+        .await
+        .map(ServiceResponse::map_into_boxed_body)
+}
+
+fn take(seen: &Seen) -> Vec<String> {
+    std::mem::take(&mut *seen.lock().unwrap())
+}
+
+#[actix_web::test]
+async fn an_unmatched_request_sends_no_route_and_nothing_of_its_url() {
+    const UNMATCHED: &str = "/reset-password/abc123?token=s3cret";
+    let seen = Seen::default();
+    let app = init_service(
+        App::new()
+            .app_data(seen.clone())
+            .wrap(from_fn(session))
+            .wrap(SqlCommenter)
+            .route("/users/{id}", web::get().to(comment))
+            .service(
+                web::scope("/api")
+                    .route("/orders/{id}", web::get().to(comment))
+                    .default_service(web::to(comment)),
+            )
+            .service(web::scope("/admin").route("/users/{id}", web::get().to(comment)))
+            .default_service(web::to(comment)),
+    )
+    .await;
+    let method_alone = "/*func_name='f',method='GET'*/";
+    // The app's default service, a scope's default service, and a scope with none (404).
+    for (uri, handler) in [
+        (UNMATCHED.to_owned(), Some(method_alone)),
+        (format!("/api{UNMATCHED}"), Some(method_alone)),
+        (format!("/admin{UNMATCHED}"), None),
+    ] {
+        let response = call_service(&app, TestRequest::get().uri(&uri).to_request()).await;
+        let body = String::from_utf8(read_body(response).await.to_vec()).unwrap();
+        assert_eq!(take(&seen), [method_alone], "{uri}");
+        if let Some(expected) = handler {
+            assert_eq!(body, expected, "{uri}");
+        }
+        assert!(!body.contains("abc123") && !body.contains("s3cret"));
+    }
 }
 
 // Before routing, actix matches the path alone, so wrapped around the app the middleware
