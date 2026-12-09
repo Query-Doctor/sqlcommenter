@@ -112,6 +112,20 @@ class SqlCommenterHandlerInterceptorTest {
         recorded());
   }
 
+  static class Controller {
+    public String index() {
+      return "";
+    }
+  }
+
+  // Removing `Controller` from the name leaves nothing, which is not sent as controller=''.
+  @Test
+  void aControllerNamedControllerRecordsNoController() throws Exception {
+    preHandle(new SqlCommenterHandlerInterceptor(), new HandlerMethod(new Controller(), "index"));
+
+    assertEquals(Map.of("framework", "spring", "action", "index", "method", "GET"), recorded());
+  }
+
   @Test
   void aHandlerThatIsNotAControllerMethodRecordsNothing() throws Exception {
     assertTrue(preHandle(new SqlCommenterHandlerInterceptor(), new Object()));

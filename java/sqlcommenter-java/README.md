@@ -32,7 +32,8 @@ select c1_0.id,c1_0.name from sqlc_spring_customer c1_0 where c1_0.id=$1/*action
 ## What it records
 
 - `action`: the controller method's name.
-- `controller`: the controller's simple class name, with `Controller` removed.
+- `controller`: the controller's simple class name, with `Controller` removed; left out when
+  nothing remains.
 - `framework`: always `spring`.
 - `method`: the HTTP method, `GET`.
 - `route`: the mapping pattern that matched, `/customers/{id}`, not the URL. A class-level

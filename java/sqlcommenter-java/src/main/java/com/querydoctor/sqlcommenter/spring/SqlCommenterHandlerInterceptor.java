@@ -35,7 +35,8 @@ public class SqlCommenterHandlerInterceptor implements HandlerInterceptor {
 
     Map<String, String> tags = new LinkedHashMap<>();
     tags.put("framework", "spring");
-    tags.put("controller", controllerMethod.getBeanType().getSimpleName().replace("Controller", ""));
+    String controller = controllerMethod.getBeanType().getSimpleName().replace("Controller", "");
+    if (!controller.isEmpty()) tags.put("controller", controller);
     tags.put("action", controllerMethod.getMethod().getName());
     if (request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE) instanceof String pattern) {
       tags.put("route", mountPath(request) + pattern);
