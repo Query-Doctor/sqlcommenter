@@ -16,7 +16,9 @@ import (
 //	e.Use(echoroute.Middleware())
 //
 // Pass c.Request().Context() to the database. A request that matches no
-// route gets neither key.
+// route gets neither key, except where Echo matches it to a catch-all, which
+// is stored: below a group with middleware, the group's ("/api/*"), and a
+// RouteNotFound route.
 //
 // For a path whose routes all serve other methods, Echo sets c.Path() to
 // one of them and answers 405 (or 204 to OPTIONS) from its own handler. The
