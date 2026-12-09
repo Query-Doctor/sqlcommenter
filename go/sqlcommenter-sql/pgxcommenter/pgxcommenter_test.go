@@ -325,3 +325,22 @@ func TestRequestKeysComeFromTheContext(t *testing.T) {
 		}
 	}
 }
+
+// An empty method, or an empty pattern, from route.NewContext is left out of
+// the comment, never sent as an empty value.
+func TestEmptyRequestValuesAreLeftOut(t *testing.T) {
+	f := &fakePool{}
+	db := pgxcommenter.Wrap(fakeConn{f})
+	db.Exec(route.NewContext(context.Background(), "/products/:id", ""), "UPDATE t SET a = 1")
+	db.Exec(route.NewContext(context.Background(), "", "PUT"), "UPDATE t SET a = 2")
+	calls := f.take()
+	if len(calls) != 2 {
+		t.Fatalf("got %d statements, want 2: %v", len(calls), calls)
+	}
+	if q := calls[0].sql; !strings.HasSuffix(q, `',route='%2Fproducts%2F%3Aid'*/`) || strings.Contains(q, "method=") {
+		t.Errorf("route without method: %q", q)
+	}
+	if q := calls[1].sql; strings.Contains(q, "method=") || strings.Contains(q, "route=") {
+		t.Errorf("method without route: %q", q)
+	}
+}
