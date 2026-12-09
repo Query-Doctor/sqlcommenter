@@ -443,3 +443,116 @@ def test_a_fastapi_middleware_added_after_the_sqlcommenter_one_sends_no_request_
         "file": site(HERE, "fastapi-outer-middleware", "conn.execute"),
         "func_name": qualname(load_session),
     }
+
+
+@needs_pg
+def test_a_flask_view_in_a_nested_blueprint_sends_the_route_with_both_prefixes():
+    flask = pytest.importorskip("flask")
+    engine = instrument(sa.create_engine(f"postgresql+psycopg://{PG}"))
+    marker = f"m_{uuid.uuid4().hex}"
+    app = flask.Flask(__name__)
+    api = flask.Blueprint("api", __name__, url_prefix="/api")
+    items = flask.Blueprint("items", __name__, url_prefix="/items")
+
+    @items.get("/<int:item_id>")
+    def show_item(item_id):
+        with engine.connect() as conn:
+            conn.execute(sa.text(f"SELECT 1 AS {marker}"))  # site: flask-blueprint
+        return "ok"
+
+    api.register_blueprint(items)
+    app.register_blueprint(api)
+    assert app.test_client().get("/api/items/5").text == "ok"
+    tags = stored_tags(marker)
+    assert (tags["route"], tags["controller"], tags["method"]) == ("/api/items/<int:item_id>", "api.items.show_item", "GET")
+    assert tags["file"] == site(HERE, "flask-blueprint", "conn.execute")
+
+
+@needs_pg
+def test_a_flask_app_mounted_under_a_prefix_sends_the_route_with_the_prefix():
+    flask = pytest.importorskip("flask")
+    from werkzeug.middleware.dispatcher import DispatcherMiddleware
+    from werkzeug.test import Client
+
+    engine = instrument(sa.create_engine(f"postgresql+psycopg://{PG}"))
+    marker = f"m_{uuid.uuid4().hex}"
+    orders = flask.Flask(__name__)
+
+    @orders.get("/orders/<int:order_id>")
+    def show_order(order_id):
+        with engine.connect() as conn:
+            conn.execute(sa.text(f"SELECT 1 AS {marker}"))  # site: flask-mounted
+        return "ok"
+
+    app = flask.Flask(__name__)
+    app.wsgi_app = DispatcherMiddleware(app.wsgi_app, {"/v1": orders})
+    assert Client(app).get("/v1/orders/7").text == "ok"
+    tags = stored_tags(marker)
+    assert (tags["route"], tags["controller"], tags["method"]) == ("/v1/orders/<int:order_id>", "show_order", "GET")
+
+
+@needs_pg
+def test_a_fastapi_endpoint_in_an_included_router_sends_the_route_with_its_prefixes():
+    pytest.importorskip("fastapi")
+    from fastapi import APIRouter, FastAPI
+    from fastapi.testclient import TestClient
+    from query_doctor_sqlcommenter.fastapi import SQLCommenterMiddleware
+
+    engine = instrument(sa.create_engine(f"postgresql+psycopg://{PG}"))
+    marker = f"m_{uuid.uuid4().hex}"
+    app = FastAPI()
+    app.add_middleware(SQLCommenterMiddleware)
+    api = APIRouter(prefix="/api")
+    items = APIRouter(prefix="/items")
+    plain = APIRouter()
+
+    def run():
+        with engine.connect() as conn:
+            conn.execute(sa.text(f"SELECT 1 AS {marker}"))  # site: fastapi-router
+
+    @items.get("/{item_id}")
+    def show_item(item_id: int):
+        run()
+
+    @plain.get("/health/{check}")
+    def health(check: str):
+        run()
+
+    api.include_router(items)
+    app.include_router(api)
+    app.include_router(plain)
+    seen = []
+    with TestClient(app) as client:
+        # The comment does not change the queryid, so each request is read before the next.
+        for path in ("/api/items/5", "/health/db"):
+            assert client.get(path).status_code == 200
+            tags = stored_tags(marker)
+            seen.append((tags["route"], tags["controller"], tags["method"]))
+            reset_pg_stat_statements()
+    assert seen == [("/api/items/{item_id}", "show_item", "GET"), ("/health/{check}", "health", "GET")]
+
+
+@needs_pg
+def test_a_fastapi_endpoint_in_a_mounted_app_sends_the_route_with_the_mount_prefix():
+    pytest.importorskip("fastapi")
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from query_doctor_sqlcommenter.fastapi import SQLCommenterMiddleware
+
+    engine = instrument(sa.create_engine(f"postgresql+psycopg://{PG}"))
+    marker = f"m_{uuid.uuid4().hex}"
+    orders = FastAPI()
+
+    @orders.get("/orders/{order_id}")
+    def show_order(order_id: int):
+        with engine.connect() as conn:
+            conn.execute(sa.text(f"SELECT 1 AS {marker}"))  # site: fastapi-mounted
+        return "ok"
+
+    app = FastAPI()
+    app.add_middleware(SQLCommenterMiddleware)
+    app.mount("/v1", orders)
+    with TestClient(app) as client:
+        assert client.get("/v1/orders/7").json() == "ok"
+    tags = stored_tags(marker)
+    assert (tags["route"], tags["controller"], tags["method"]) == ("/v1/orders/{order_id}", "show_order", "GET")
