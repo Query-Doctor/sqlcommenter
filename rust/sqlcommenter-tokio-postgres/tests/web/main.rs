@@ -123,6 +123,19 @@ async fn load(pool: Pool, id: i32) -> String {
 
 const USERS_ID: Option<&str> = Some("/users/{id}");
 const ADMIN_USERS_ID: Option<&str> = Some("/admin/users/{id}");
+
+/// A path no route matches, with a token in it and in its query string.
+const UNMATCHED: &str = "/reset-password/abc123?token=s3cret";
+
+/// A query from a request no route matched: its method, and nothing of its URL.
+#[track_caller]
+fn assert_unmatched(text: &str) {
+    assert_request(text, Some("GET"), None);
+    assert!(
+        !text.contains("abc123") && !text.contains("s3cret"),
+        "{text}"
+    );
+}
 const CARRIED: Option<&str> = Some("/users/{id}/carried");
 
 #[tokio::test]
@@ -139,6 +152,9 @@ async fn axum_handlers_send_their_route_and_method() {
     async fn spawned(State(pool): State<Pool>, Path(id): Path<i32>) -> String {
         tokio::spawn(load(pool, id)).await.unwrap()
     }
+    async fn unmatched(State(pool): State<Pool>) -> String {
+        load(pool, 1).await
+    }
     async fn carried(State(pool): State<Pool>, Path(id): Path<i32>) -> String {
         tokio::spawn(sqlcommenter_axum::carry(load(pool, id)))
             .await
@@ -146,9 +162,10 @@ async fn axum_handlers_send_their_route_and_method() {
     }
     let app = Router::new()
         .route("/users/{id}", get(show))
-        .route("/admin/users/{id}", post(show))
+        .nest("/admin", Router::new().route("/users/{id}", post(show)))
         .route("/users/{id}/spawned", get(spawned))
         .route("/users/{id}/carried", get(carried))
+        .fallback(unmatched)
         .layer(SqlCommenterLayer)
         .with_state(pool.clone());
     let send = |method: &str, uri: &str| {
@@ -177,6 +194,8 @@ async fn axum_handlers_send_their_route_and_method() {
     assert_request(&spawned, None, None);
     let carried = recorded(&pool, send("GET", "/users/1/carried")).await;
     assert_request(&carried, Some("GET"), CARRIED);
+    let unmatched = recorded(&pool, send("GET", UNMATCHED)).await;
+    assert_unmatched(&unmatched);
 }
 
 #[actix_web::test]
@@ -195,6 +214,9 @@ async fn actix_handlers_send_their_route_and_method() {
             .await
             .unwrap()
     }
+    async fn unmatched(pool: web::Data<Pool>) -> String {
+        load(pool.get_ref().clone(), 1).await
+    }
     async fn carried(pool: web::Data<Pool>, id: web::Path<i32>) -> String {
         let work = sqlcommenter_actix_web::carry(load(pool.get_ref().clone(), *id));
         actix_web::rt::spawn(work).await.unwrap()
@@ -206,7 +228,8 @@ async fn actix_handlers_send_their_route_and_method() {
             .route("/users/{id}", web::get().to(show))
             .service(web::scope("/admin").route("/users/{id}", web::post().to(show)))
             .route("/users/{id}/spawned", web::get().to(spawned))
-            .route("/users/{id}/carried", web::get().to(carried)),
+            .route("/users/{id}/carried", web::get().to(carried))
+            .default_service(web::to(unmatched)),
     )
     .await;
     let send = |request: TestRequest| {
@@ -225,6 +248,8 @@ async fn actix_handlers_send_their_route_and_method() {
     assert_request(&spawned, None, None);
     let carried = recorded(&pool, send(TestRequest::get().uri("/users/1/carried"))).await;
     assert_request(&carried, Some("GET"), CARRIED);
+    let unmatched = recorded(&pool, send(TestRequest::get().uri(UNMATCHED))).await;
+    assert_unmatched(&unmatched);
 }
 
 /// Handlers for two requests in flight at once: each waits at the barrier until the other
