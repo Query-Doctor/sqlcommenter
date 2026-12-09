@@ -45,8 +45,9 @@ final class RouteTagsTest extends TestCase
         $this->assertSame(['method' => 'PATCH', 'route' => $route], RouteTags::current());
     }
 
-    public function testARequestNoRouteMatchedNamesNothing(): void
+    public function testARequestNoRouteMatchedOutsideTheHttpKernelNamesNothing(): void
     {
+        // As in an artisan command: a request is bound, but no HTTP kernel is handling it.
         self::bindRequest('GET', null);
 
         $this->assertSame([], RouteTags::current());
