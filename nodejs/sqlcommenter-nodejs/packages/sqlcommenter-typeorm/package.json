@@ -59,6 +59,7 @@
     "express5": "npm:express@^5.3.0",
     "fastify": "^5.12.8",
     "fastify4": "npm:fastify@^4.29.1",
+    "fastify4-0": "npm:fastify@4.0.0",
     "pg": "^8.23.1",
     "reflect-metadata": "^0.2.2",
     "sql.js": "^1.17.0",

@@ -95,7 +95,7 @@ app.use((c, next) => {
 
 #### Fastify
 
-The recommended way is the first-party plugin, which wires everything correctly:
+The recommended way is the first-party plugin, which wires everything correctly. It works with Fastify 4 and 5:
 
 ```ts
 import { sqlcommenterFastify } from "@query-doctor/sqlcommenter-drizzle/fastify";
@@ -135,7 +135,8 @@ const sqlcommenter = fp((app, _opts, done) => {
   app.addHook("onRequest", (request, _reply, next) => {
     withRequestContext(
       {
-        // `routerPath` was removed in Fastify v5; `routeOptions.url` is the matched route pattern.
+        // `routeOptions.url` is the matched route pattern, on Fastify 4.10 or later. (The plugin
+        // above also covers 4.0 to 4.9.) `routerPath` was removed in Fastify v5.
         // It is undefined for a request no route matches, and the comment then has no `route`.
         // Don't fall back to `request.url`: it carries the query string, and makes a route per URL.
         route: request.routeOptions?.url,

@@ -26,6 +26,18 @@ export interface SqlcommenterFastifyOptions {
 // beyond fastify itself.
 const SKIP_OVERRIDE = Symbol.for("skip-override");
 
+/**
+ * The matched route pattern, or undefined for a request no route matches. Fastify added
+ * `routeOptions` in 4.10; before it, `routerPath` held the same pattern. `routerPath` is read only
+ * when `routeOptions` is absent: later 4.x versions warn that it is deprecated, and 5 removed it.
+ */
+function matchedRoute(request: FastifyRequest): string | undefined {
+  if (request.routeOptions === undefined) {
+    return (request as { routerPath?: string }).routerPath;
+  }
+  return request.routeOptions.url;
+}
+
 const plugin: FastifyPluginCallback<SqlcommenterFastifyOptions> = (
   fastify: FastifyInstance,
   options: SqlcommenterFastifyOptions,
@@ -36,7 +48,7 @@ const plugin: FastifyPluginCallback<SqlcommenterFastifyOptions> = (
     // `onRequest` runs. A request no route matches has none, and gets no `route`: its path is
     // not a pattern, sending it would make a route per URL, and `request.url` carries the query
     // string, tokens included.
-    const route = request.routeOptions?.url;
+    const route = matchedRoute(request);
     const context: RequestContext = {
       ...(route === undefined ? {} : { route }),
       method: request.method,
