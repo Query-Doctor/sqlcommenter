@@ -133,6 +133,19 @@ class RequestKeysTest < ActionDispatch::IntegrationTest
     assert_equal expected_func_name("RequestKeysTest.test_a_statement_after_the_request_has_no_request_keys"), tags["func_name"]
   end
 
+  def test_a_namespace_or_scope_is_part_of_the_route
+    get "/admin/posts/2"
+    assert_equal({ "action" => "show", "controller" => "posts", "method" => "GET", "route" => "/admin/posts/:id(.:format)" },
+                 request_keys(read_tags(recorded(POST_BY_ID))))
+    reset_statements
+    get "/fr/posts/2"
+    assert_title_of(read_tags(recorded(POST_BY_ID)), "/:locale/posts/:id(.:format)")
+  end
+
+  def request_keys(tags)
+    tags.slice(*SqlcommenterRails::RequestTags::KEYS)
+  end
+
   def assert_title_of(tags, route)
     assert_equal({ "action" => "show", "controller" => "posts", "method" => "GET", "route" => route },
                  tags.slice("action", "controller", "method", "route"))

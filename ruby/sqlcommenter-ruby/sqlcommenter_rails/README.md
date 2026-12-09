@@ -60,7 +60,8 @@ the comment.
 A statement sent while a controller action runs also carries:
 
 - `route`: the matched route's pattern as `bin/rails routes` prints it, such as
-  `/posts/:id(.:format)`, from `request.route_uri_pattern`. Never the request path.
+  `/posts/:id(.:format)`, from `request.route_uri_pattern`, with any `namespace` or `scope` in
+  it: `/admin/posts/:id(.:format)`. Never the request path.
 - `method`: `request.request_method`, after a `_method` override. A HEAD request, which Rails
   serves with the GET route, stays `HEAD`.
 - `controller` and `action`: `controller_name` and `action_name`, the values Rails' own query log
