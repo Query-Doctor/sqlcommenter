@@ -83,9 +83,10 @@ If you want the OpenTelemetry attributes included, you must set the
 Flask 3. Nothing to register: inside a Flask request, the psycopg2 and psycopg cursors add
 `framework`, the view's endpoint as `controller`, its URL rule as `route`, and the HTTP
 `method`. The URL rule has the `url_prefix` of its blueprints in front, such as
-`/api/v1/things/<int:thing_id>`. Flask matches the URL before `before_request` runs, so the
-queries there carry the route; a request no rule matches carries `method` and no `controller` or
-`route`.
+`/api/v1/things/<int:thing_id>`, and the prefix an app is served under, such as the path given
+to Werkzeug's `DispatcherMiddleware` (`/shop/orders/<int:order_id>`). Flask matches the URL
+before `before_request` runs, so the queries there carry the route; a request no rule matches
+carries `method` and no `controller` or `route`.
 
 ### FastAPI
 

@@ -7,6 +7,8 @@ from importlib.metadata import version
 
 import pytest
 from flask import Blueprint, Flask, copy_current_request_context, request
+from werkzeug.middleware.dispatcher import DispatcherMiddleware
+from werkzeug.test import Client
 
 from .. import cursors, pg
 from ..cursors import commenter_connection
@@ -252,6 +254,29 @@ def test_an_unmatched_request_sends_no_route_and_nothing_of_its_url(driver):
         tags = pg.read_tags(text)
         assert tags["method"] == "GET"
         assert not {"route", "controller"} & set(tags), tags
+
+
+# Another app, served under /shop by Werkzeug's DispatcherMiddleware, which
+# moves the prefix from PATH_INFO to SCRIPT_NAME before the app matches.
+shop = Flask(__name__)
+
+
+@shop.route("/orders/<int:order_id>")
+def show_shop_order(order_id):
+    return {"id": select_as("mounted")}
+
+
+mounting = Flask(__name__)
+mounting.wsgi_app = DispatcherMiddleware(mounting.wsgi_app, {"/shop": shop})
+
+
+@by_driver
+def test_an_app_mounted_under_a_prefix_carries_the_prefix_in_its_route(driver):
+    assert Client(mounting).get("/shop/orders/7", headers={"x-driver": driver}).json == {"id": 1}
+    tags = pg.read_tags(sent_as("mounted"))
+    assert (tags["route"], tags["controller"], tags["method"]) == (
+        "/shop/orders/<int:order_id>", "show_shop_order", "GET",
+    )
 
 
 # A query with no app frame (scenario 10) is pinned in tests/psycopg*/: Flask sends no SQL of its own.

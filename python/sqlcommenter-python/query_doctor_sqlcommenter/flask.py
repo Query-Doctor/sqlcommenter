@@ -37,6 +37,8 @@ def get_flask_info():
         if request.endpoint:
             info['controller'] = request.endpoint
         if request.url_rule and request.url_rule.rule:
-            info['route'] = request.url_rule.rule
+            # The rule is relative to the app. An app served under a prefix, such
+            # as by Werkzeug's DispatcherMiddleware, has that prefix in script_root.
+            info['route'] = request.script_root + request.url_rule.rule
         info['method'] = request.method
     return info
