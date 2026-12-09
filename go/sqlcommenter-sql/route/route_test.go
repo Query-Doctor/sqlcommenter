@@ -68,3 +68,34 @@ func TestNewContext(t *testing.T) {
 		t.Errorf("got %q %q", p, m)
 	}
 }
+
+// ServeMux has no mounts: a mux behind http.StripPrefix is a handler to the
+// outer one, whose pattern is all the outer middleware finds. Wrapping the
+// inner mux too replaces it with the inner pattern, without the prefix.
+func TestNestedServeMux(t *testing.T) {
+	var got [2]string
+	inner := http.NewServeMux()
+	inner.HandleFunc("GET /items/{id}", func(w http.ResponseWriter, r *http.Request) {
+		got[0], got[1] = route.FromContext(r.Context())
+	})
+	for _, c := range []struct {
+		name      string
+		wrapInner bool
+		want      string
+	}{
+		{"outer only", false, "/api/"},
+		{"inner too", true, "/items/{id}"},
+	} {
+		var h http.Handler = inner
+		if c.wrapInner {
+			h = route.Middleware(inner)(inner)
+		}
+		outer := http.NewServeMux()
+		outer.Handle("/api/", http.StripPrefix("/api", h))
+		got = [2]string{}
+		route.Middleware(outer)(outer).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/api/items/7", nil))
+		if got != [2]string{c.want, "GET"} {
+			t.Errorf("%s: stored %q, want %q GET", c.name, got, c.want)
+		}
+	}
+}

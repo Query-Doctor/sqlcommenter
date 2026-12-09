@@ -82,6 +82,7 @@ ent writes its generated code into your own module. When the build includes `ent
 - Route and method:
   - Prepared statements (`PrepareContext`, `Stmt`, GORM's `PrepareStmt`) leave them out, since they can outlive the request. So does a driver with none of the `Execer` and `Queryer` interfaces, because database/sql then prepares every statement.
   - Each route a call site serves is a separate statement text, so drivers cache one prepared statement per route. pg_stat_statements ignores comments when it groups statements: it keeps the route of the first request it saw.
+  - net/http: a `ServeMux` behind `http.StripPrefix` in another is a handler to the outer one, so statements carry the outer pattern (`/api/`) for any request below it. Wrap the outer mux only: wrapping the inner one too gives the inner pattern without its prefix (`/items/{id}`).
   - gin: passing `c` instead of `c.Request.Context()` works only with `ContextWithFallback`.
   - Echo v5 is not supported. `Pre` middleware runs before routing, so it sees no route.
   - Echo: a request below a group with middleware that matches none of its routes carries the group's catch-all route, `/api/*`, which Echo registers so that the group's middleware runs. So does a request a `RouteNotFound` route serves. Nothing of the URL is sent.
