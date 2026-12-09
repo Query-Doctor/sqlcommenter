@@ -137,6 +137,53 @@ async fn middleware_wrapped_before_sqlcommenter_sees_the_route_and_after_it_noth
     assert_eq!(take(&seen), [COMMENT]);
 }
 
+#[actix_web::test]
+async fn nested_scopes_give_the_full_pattern() {
+    let app = init_service(
+        App::new().wrap(SqlCommenter).service(
+            web::scope("/api")
+                .service(web::scope("/t/{tenant}").route("/orders/{id}", web::get().to(comment))),
+        ),
+    )
+    .await;
+    assert_eq!(
+        send(&app, Method::GET, "/api/t/acme/orders/9").await,
+        "/*func_name='f',method='GET',route='%2Fapi%2Ft%2F%7Btenant%7D%2Forders%2F%7Bid%7D'*/"
+    );
+}
+
+// Before routing the guard is not checked, so a request its guard turns away reaches the
+// default service with the resource's pattern: a pattern, never the path.
+#[actix_web::test]
+async fn a_request_a_guard_turns_away_keeps_the_pattern_its_path_matched() {
+    let app = init_service(
+        App::new()
+            .wrap(SqlCommenter)
+            .service(
+                web::resource("/items/{id}")
+                    .guard(guard::Header("x-v", "2"))
+                    .to(|| async { "matched" }),
+            )
+            .default_service(web::to(comment)),
+    )
+    .await;
+    assert_eq!(
+        send(&app, Method::GET, "/items/abc123?token=s3cret").await,
+        "/*func_name='f',method='GET',route='%2Fitems%2F%7Bid%7D'*/"
+    );
+}
+
+// `match_pattern` names a resource's first pattern, whichever one the path matched.
+#[actix_web::test]
+async fn a_resource_with_several_patterns_reports_its_first() {
+    let resource = || web::resource(["/a/{x}", "/b/{x}"]).to(comment);
+    let on_app = init_service(App::new().wrap(SqlCommenter).service(resource())).await;
+    let on_resource = init_service(App::new().service(resource().wrap(SqlCommenter))).await;
+    let first = "/*func_name='f',method='GET',route='%2Fa%2F%7Bx%7D'*/";
+    assert_eq!(send(&on_app, Method::GET, "/b/1").await, first);
+    assert_eq!(send(&on_resource, Method::GET, "/b/1").await, first);
+}
+
 // Before routing, actix matches the path alone, so wrapped around the app the middleware
 // cannot see guards. Wrapped on the resources, it runs after routing and sees the right one.
 #[actix_web::test]

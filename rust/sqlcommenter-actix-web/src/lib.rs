@@ -16,8 +16,8 @@
 //! middleware runs before routing, where actix matches the path against the resource map
 //! without guards: two resources whose paths overlap and that only a guard tells apart both
 //! report the pattern registered first. Wrap each of those resources instead; there the
-//! middleware runs after routing. A request no resource matched (the default service) sends
-//! its method alone.
+//! middleware runs after routing. A request whose path matched no resource sends its method
+//! alone.
 //!
 //! `web::block` runs its closure on another thread, outside the scope: wrap it with
 //! [`carry_fn`] to keep the route.

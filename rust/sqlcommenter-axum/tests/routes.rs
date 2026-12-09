@@ -139,6 +139,58 @@ async fn middleware_added_before_the_layer_sees_the_route_and_after_it_nothing()
 }
 
 #[tokio::test]
+async fn nest_gives_the_full_pattern_wherever_the_layer_is() {
+    let orders = || Router::new().route("/orders/{id}", get(comment));
+    let outer = Router::new()
+        .nest("/t/{tenant}", orders())
+        .layer(SqlCommenterLayer);
+    let inner = Router::new().nest("/t/{tenant}", orders().layer(SqlCommenterLayer));
+    for app in [outer, inner] {
+        assert_eq!(
+            send(app, Method::GET, "/t/acme/orders/9").await,
+            "/*func_name='f',method='GET',route='%2Ft%2F%7Btenant%7D%2Forders%2F%7Bid%7D'*/"
+        );
+    }
+}
+
+// A router passed to `nest_service` or `fallback_service` sets `MatchedPath` itself, after an
+// outer layer has run: only a layer on that router sees the route.
+#[tokio::test]
+async fn under_nest_service_only_a_layer_on_the_nested_router_sees_the_route() {
+    let orders = || Router::new().route("/orders/{id}", get(comment));
+    let method_alone = "/*func_name='f',method='GET'*/";
+    let cases = [
+        (
+            Router::new()
+                .nest_service("/api", orders())
+                .layer(SqlCommenterLayer),
+            "/api/orders/9",
+            method_alone,
+        ),
+        (
+            Router::new().nest_service("/api", orders().layer(SqlCommenterLayer)),
+            "/api/orders/9",
+            "/*func_name='f',method='GET',route='%2Fapi%2Forders%2F%7Bid%7D'*/",
+        ),
+        (
+            Router::new()
+                .fallback_service(orders())
+                .layer(SqlCommenterLayer),
+            "/orders/9",
+            method_alone,
+        ),
+        (
+            Router::new().fallback_service(orders().layer(SqlCommenterLayer)),
+            "/orders/9",
+            "/*func_name='f',method='GET',route='%2Forders%2F%7Bid%7D'*/",
+        ),
+    ];
+    for (app, uri, expected) in cases {
+        assert_eq!(send(app, Method::GET, uri).await, expected, "{uri}");
+    }
+}
+
+#[tokio::test]
 async fn a_layer_wrapped_around_the_router_sees_no_route() {
     let router = Router::new().route("/users/{id}", get(comment));
     assert_eq!(
