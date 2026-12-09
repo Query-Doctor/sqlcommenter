@@ -112,6 +112,13 @@ class RoutingTests(TransactionTestCase):
         assert sorted(by_label) == ["in_view", "session_lookup"], texts
         return status, by_label
 
+    def test_a_middleware_query_before_url_resolution_carries_the_method_and_no_route(self):
+        status, by_label = self.get("/api/v2/things/5/")
+        assert status == 200
+        _, tags = by_label["session_lookup"]
+        assert tags["method"] == "GET"
+        assert not {"route", "controller"} & set(tags), tags
+
     def test_an_unmatched_request_sends_no_route_and_nothing_of_its_url(self):
         status, by_label = self.get("/reset-password/abc123?token=s3cret")
         assert status == 404
