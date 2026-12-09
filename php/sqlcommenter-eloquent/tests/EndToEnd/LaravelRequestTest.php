@@ -66,6 +66,11 @@ final class LaravelRequestTest extends TestCase
     {
         $router->get('/purchases/{purchase}', [PurchaseController::class, 'show']);
         $router->post('/buyers/{buyer}/purchases/{purchase}', [PurchaseController::class, 'showForBuyer']);
+        $router->prefix('api/{version}')->group(function ($router): void {
+            $router->prefix('shop')->group(function ($router): void {
+                $router->get('/purchases/{purchase}', [PurchaseController::class, 'showForVersion']);
+            });
+        });
     }
 
     private static function resetStatements(): void
@@ -159,6 +164,25 @@ final class LaravelRequestTest extends TestCase
         $this->assertSame(['db_driver' => 'eloquent'], self::earlyTags());
     }
 
+    public function testARouteInNestedPrefixedGroupsNamesTheWholePattern(): void
+    {
+        $this->get('/api/v2/shop/purchases/1')->assertOk();
+
+        $this->assertSame('/api/{version}/shop/purchases/{purchase}', self::lookupTags()['route']);
+    }
+
+    public function testTheFallbackRouteIsNamedByItsPlaceholder(): void
+    {
+        $this->app['router']->fallback(fn () => PurchaseLookup::buyer(1));
+
+        $this->get('/reset-password/abc123?token=s3cret')->assertOk();
+
+        $this->assertStringNotContainsString('abc123', self::earlySql());
+        $tags = self::lookupTags();
+        $this->assertSame('/{fallbackPlaceholder}', $tags['route']);
+        $this->assertSame('GET', $tags['method']);
+    }
+
     public function testOneCallSiteReachedFromTwoRoutesNamesEachRoute(): void
     {
         $this->get('/purchases/1')->assertOk();
@@ -219,6 +243,11 @@ final class EarlyLookup
 final class PurchaseController
 {
     public function show(string $purchase): string
+    {
+        return PurchaseLookup::buyer((int) $purchase);
+    }
+
+    public function showForVersion(string $version, string $purchase): string
     {
         return PurchaseLookup::buyer((int) $purchase);
     }

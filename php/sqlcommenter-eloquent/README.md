@@ -28,7 +28,8 @@ one reads the other.
   its function returned is not named either when that function is a plain function, or when the
   closure was bound to another class.
 - `route`: the pattern of the route handling the request, as Laravel declares it, with a
-  leading `/`: `/users/{user}`, never `/users/42`.
+  leading `/`: `/users/{user}`, never `/users/42`. A route in a prefixed group carries the
+  prefix, and the `Route::fallback()` route is `/{fallbackPlaceholder}`.
 - `method`: the request's HTTP method, when it is one HTTP defines: `GET`, `HEAD`, `POST`,
   `PUT`, `PATCH`, `DELETE`, `OPTIONS`, `CONNECT` or `TRACE`. Until a route has matched, the
   method is any word in capitals from the request line or a `_method` field, so another word is
