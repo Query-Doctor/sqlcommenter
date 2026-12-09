@@ -84,6 +84,7 @@ ent writes its generated code into your own module. When the build includes `ent
   - Each route a call site serves is a separate statement text, so drivers cache one prepared statement per route. pg_stat_statements ignores comments when it groups statements: it keeps the route of the first request it saw.
   - gin: passing `c` instead of `c.Request.Context()` works only with `ContextWithFallback`.
   - Echo v5 is not supported. `Pre` middleware runs before routing, so it sees no route.
+  - Echo: a request below a group with middleware that matches none of its routes carries the group's catch-all route, `/api/*`, which Echo registers so that the group's middleware runs. So does a request a `RouteNotFound` route serves. Nothing of the URL is sent.
   - 0.2 to 0.5 µs more per statement that carries them (Apple M2 Max).
 
 - `DB.Prepare` statements are prepared again on each other connection they run on (`Tx.Stmt` too), naming the triggering call.
