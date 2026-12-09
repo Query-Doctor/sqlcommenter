@@ -224,6 +224,15 @@ def sent_as(suffix):
 
 
 @by_driver
+def test_a_route_from_nested_blueprints_carries_every_prefix(driver):
+    assert site.test_client().get("/api/v1/things/3", headers={"x-driver": driver}).json == {"id": 1}
+    tags = pg.read_tags(sent_as("in_view"))
+    assert (tags["route"], tags["controller"], tags["method"]) == (
+        "/api/v1/things/<int:thing_id>", "v1.things.show_thing", "GET",
+    )
+
+
+@by_driver
 def test_a_before_request_query_carries_the_route_flask_matched_first(driver):
     # Flask matches the URL when it pushes the request context, before before_request runs.
     assert site.test_client().get("/api/v1/things/3", headers={"x-driver": driver}).status_code == 200
