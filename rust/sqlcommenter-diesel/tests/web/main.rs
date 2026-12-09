@@ -142,6 +142,8 @@ const ASYNC: (u32, &str) = (17, "load_user_async");
 const USERS_ID: Option<&str> = Some("/users/{id}");
 const ADMIN_USERS_ID: Option<&str> = Some("/admin/users/{id}");
 const CARRIED: Option<&str> = Some("/users/{id}/carried");
+/// A path no route matches, with a token in it and in its query string.
+const UNMATCHED: &str = "/reset-password/abc123?token=s3cret";
 
 /// The steps both frameworks run: `send(method, uri)` sends a request to the app.
 async fn check<F: Future<Output = String>>(
@@ -168,6 +170,12 @@ async fn check<F: Future<Output = String>>(
     assert_request(&blocking, sync_line, sync_func, None, None);
     let carried = db.recorded(send("GET", "/users/1/carried")).await;
     assert_request(&carried, sync_line, sync_func, Some("GET"), CARRIED);
+    let unmatched = db.recorded(send("GET", UNMATCHED)).await;
+    assert_request(&unmatched, sync_line, sync_func, Some("GET"), None);
+    assert!(
+        !unmatched.contains("abc123") && !unmatched.contains("s3cret"),
+        "{unmatched}"
+    );
 }
 
 #[tokio::test]
@@ -194,6 +202,9 @@ async fn axum_handlers_send_their_route_and_method() {
             .await
             .unwrap()
     }
+    async fn unmatched(State(db): State<Db>) -> String {
+        db.load(1)
+    }
     async fn carried(State(db): State<Db>, Path(id): Path<i32>) -> String {
         tokio::task::spawn_blocking(carry_fn(move || db.load(id)))
             .await
@@ -202,10 +213,15 @@ async fn axum_handlers_send_their_route_and_method() {
     let app = Router::new()
         .route("/users/{id}", get(show))
         .route("/admin/users/{id}", post(show))
-        .route("/async/users/{id}", get(show_async))
-        .route("/async/admin/users/{id}", post(show_async))
+        .nest(
+            "/async",
+            Router::new()
+                .route("/users/{id}", get(show_async))
+                .route("/admin/users/{id}", post(show_async)),
+        )
         .route("/users/{id}/blocking", get(blocking))
         .route("/users/{id}/carried", get(carried))
+        .fallback(unmatched)
         .layer(SqlCommenterLayer)
         .with_state(db.clone());
     check(&db, |method, uri| {
@@ -246,6 +262,9 @@ async fn actix_handlers_send_their_route_and_method() {
         let db = db.get_ref().clone();
         web::block(move || db.load(*id)).await.unwrap()
     }
+    async fn unmatched(db: web::Data<Db>) -> String {
+        db.load(1)
+    }
     async fn carried(db: web::Data<Db>, id: web::Path<i32>) -> String {
         let db = db.get_ref().clone();
         web::block(carry_fn(move || db.load(*id))).await.unwrap()
@@ -262,7 +281,8 @@ async fn actix_handlers_send_their_route_and_method() {
                     .route("/admin/users/{id}", web::post().to(show_async)),
             )
             .route("/users/{id}/blocking", web::get().to(blocking))
-            .route("/users/{id}/carried", web::get().to(carried)),
+            .route("/users/{id}/carried", web::get().to(carried))
+            .default_service(web::to(unmatched)),
     )
     .await;
     let app = &app;
