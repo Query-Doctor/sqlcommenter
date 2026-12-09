@@ -50,6 +50,8 @@ carries the request's `route`, `method`, `controller` (the Flask endpoint or Fas
 and `framework`. This package does not depend on it; without it there are no request keys.
 This holds in FastAPI's sync endpoints, and in async endpoints that query through Peewee 4's
 `AsyncPostgresqlDatabase`.
+A request no route matches sends `method` and `framework` only, and nothing of its path or
+query string.
 
 ```python
 from fastapi import FastAPI
